@@ -4,8 +4,10 @@ package com.tyfayw.bvclockalarm.alarm
 
 import android.content.Context
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -15,7 +17,12 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import com.tyfayw.bvclockalarm.bilibili.BilibiliConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,7 +51,19 @@ class AlarmAudioPlayer(private val context: Context) {
 
     private var exoPlayer: ExoPlayer? = null
     private var fallbackRingtone: Ringtone? = null
+
+    /**
+     * API 26/27 的降级铃声载体。
+     *
+     * `Ringtone.setLooping` 是 API 28 才有的，minSdk 26 上用它只能响一遍
+     * （系统闹铃大多 20~40 秒），响完就只剩振动 —— 而降级路径往往必定走到
+     * （直链带 Referer 校验，缺头就 403）。所以低版本改用 MediaPlayer + isLooping。
+     */
+    private var fallbackLoopPlayer: MediaPlayer? = null
     private var rampJob: Job? = null
+
+    /** 播放 B 站直链时必须带的 Referer，缺了 CDN 会返回 403。 */
+    private var currentReferer: String? = null
 
     /** 待尝试的直链队列与当前下标；播放失败时据此决定「换源」还是「放弃」。 */
     private var sources: List<String> = emptyList()
@@ -62,15 +81,17 @@ class AlarmAudioPlayer(private val context: Context) {
 
     /**
      * 播放网络音频。[urls] 依次尝试，[ramp] 为 true 时从 0 渐强到 1（约 20 秒）。
+     * [referer] 是 B 站 CDN 校验的来源页，缺了它绝大多数直链会返回 403。
      * 返回 false 表示连播放器都没建起来，调用方应立即降级。
      */
-    fun playBvAudio(urls: List<String>, ramp: Boolean): Boolean {
+    fun playBvAudio(urls: List<String>, ramp: Boolean, referer: String? = null): Boolean {
         stop()
         val usable = urls.filter { it.isNotBlank() }
         if (usable.isEmpty()) return false
         sources = usable
         sourceIndex = 0
         volumeRamp = ramp
+        currentReferer = referer
         notifiedFailure = false
         return startCurrentSource()
     }
@@ -82,7 +103,27 @@ class AlarmAudioPlayer(private val context: Context) {
     fun playFallbackRingtone(ramp: Boolean): Boolean {
         stop()
         notifiedFailure = true
-        val ringtone = resolveDefaultRingtone()
+        val uri = resolveDefaultRingtoneUri()
+        if (uri == null) {
+            Log.e(TAG, "设备没有可用的默认铃声，只能保留振动")
+            return false
+        }
+        // API 28 起 Ringtone 自带 setLooping；低版本它只响一遍，必须换 MediaPlayer
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            if (startLoopingMediaPlayer(uri, ramp)) return true
+            Log.w(TAG, "MediaPlayer 起播失败，退回 Ringtone 单次播放")
+        }
+        return startRingtone(uri, ramp)
+    }
+
+    /** 用 Ringtone 播放（API 28+ 可循环）。 */
+    private fun startRingtone(uri: Uri, ramp: Boolean): Boolean {
+        val ringtone = try {
+            RingtoneManager.getRingtone(appContext, uri)
+        } catch (e: Exception) {
+            Log.e(TAG, "获取系统铃声失败", e)
+            null
+        }
         if (ringtone == null) {
             Log.e(TAG, "设备没有可用的默认铃声，只能保留振动")
             return false
@@ -104,22 +145,59 @@ class AlarmAudioPlayer(private val context: Context) {
         }
     }
 
-    /** 取系统默认闹铃；取不到再退到通知音，两者都没有才返回 null。 */
-    private fun resolveDefaultRingtone(): Ringtone? = try {
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    /**
+     * API 26/27 的循环铃声兜底：MediaPlayer 用 STREAM_ALARM 通道并无限循环。
+     *
+     * 不用 `Ringtone` 是因为 setLooping 在 P 才加入，低版本只会响一遍。
+     */
+    private fun startLoopingMediaPlayer(uri: Uri, ramp: Boolean): Boolean {
+        val player = try {
+            MediaPlayer().apply {
+                setAudioAttributes(PLATFORM_ALARM_ATTRIBUTES)
+                setDataSource(appContext, uri)
+                isLooping = true
+                prepare()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "准备循环铃声失败", e)
+            return false
+        }
+        return try {
+            if (ramp) startRingtoneRamp()
+            player.start()
+            fallbackLoopPlayer = player
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "播放循环铃声失败", e)
+            try {
+                player.release()
+            } catch (releaseError: Exception) {
+                Log.w(TAG, "释放循环铃声失败", releaseError)
+            }
+            false
+        }
+    }
+
+    /** 取系统默认闹铃 URI；取不到再退到通知音，两者都没有才返回 null。 */
+    private fun resolveDefaultRingtoneUri(): Uri? = try {
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        if (uri == null) null else RingtoneManager.getRingtone(appContext, uri)
     } catch (e: Exception) {
-        Log.e(TAG, "获取系统铃声失败", e)
+        Log.e(TAG, "读取系统铃声 URI 失败", e)
         null
     }
 
     /** 释放全部资源并还原被渐强改过的系统音量。可重复调用。 */
     fun stop() {
+        // 先关上「全部音源失败」这扇门：onPlayerError 是 post 到主线程队列的异步回调，
+        // 用户在这一拍点「关闭」时 stop() 清了 sources，排队的 tryNextSource() 仍会执行，
+        // 不置位就会在已销毁的服务上重新拉起系统铃声，表现为「关了还在响」。
+        notifiedFailure = true
         rampJob?.cancel()
         rampJob = null
         sources = emptyList()
         sourceIndex = 0
+        currentReferer = null
 
         releaseExoPlayer()
 
@@ -136,6 +214,7 @@ class AlarmAudioPlayer(private val context: Context) {
      * 放进返回 Unit 的普通函数里就没有这个约束。
      */
     private fun stopRingtone() {
+        stopLoopPlayer()
         val ringtone = fallbackRingtone
         fallbackRingtone = null
         if (ringtone == null) return
@@ -146,18 +225,60 @@ class AlarmAudioPlayer(private val context: Context) {
         }
     }
 
+    /** 释放 API 26/27 的循环铃声播放器。 */
+    private fun stopLoopPlayer() {
+        val player = fallbackLoopPlayer
+        fallbackLoopPlayer = null
+        if (player == null) return
+        try {
+            if (player.isPlaying) player.stop()
+        } catch (e: Exception) {
+            Log.w(TAG, "停止循环铃声异常", e)
+        }
+        try {
+            player.release()
+        } catch (e: Exception) {
+            Log.w(TAG, "释放循环铃声异常", e)
+        }
+    }
+
     // ————————————————— 内部实现 —————————————————
+
+    /**
+     * 构造带 B 站请求头的数据源工厂。
+     *
+     * 这是「B 站铃声根本响不了」的根因修复：B 站 CDN 直链要求
+     * `Referer: https://www.bilibili.com/video/<BV>`，缺了它一律 403。
+     * ExoPlayer 默认的 HttpDataSource 不带任何自定义头，所以此前每一次
+     * B 站音频播放都会失败并降级到系统铃声。
+     */
+    private fun buildMediaSourceFactory(referer: String?): MediaSource.Factory {
+        val headers = BilibiliConfig.commonHeaders(null).toMutableMap()
+        if (!referer.isNullOrBlank()) {
+            headers["Referer"] = referer
+        }
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setDefaultRequestProperties(headers)
+            .setConnectTimeoutMs(BilibiliConfig.CONNECT_TIMEOUT_MILLIS.toInt())
+            .setReadTimeoutMs(BilibiliConfig.CALL_TIMEOUT_MILLIS.toInt())
+            .setAllowCrossProtocolRedirects(true)
+        return DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, httpFactory))
+    }
 
     private fun startCurrentSource(): Boolean {
         releaseExoPlayer()
         val url = sources.getOrNull(sourceIndex) ?: return false
+        val referer = currentReferer
         val player = try {
-            ExoPlayer.Builder(appContext).build().apply {
-                setAudioAttributes(MEDIA_ALARM_ATTRIBUTES, /* handleAudioFocus = */ true)
-                // 单曲循环：B 站音频通常只有几分钟，用户贪睡前需要一直响
-                repeatMode = Player.REPEAT_MODE_ONE
-                volume = if (volumeRamp) 0f else 1f
-            }
+            ExoPlayer.Builder(appContext)
+                .setMediaSourceFactory(buildMediaSourceFactory(referer))
+                .build()
+                .apply {
+                    setAudioAttributes(MEDIA_ALARM_ATTRIBUTES, /* handleAudioFocus = */ true)
+                    // 单曲循环：B 站音频通常只有几分钟，用户贪睡前需要一直响
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    volume = if (volumeRamp) 0f else 1f
+                }
         } catch (e: Exception) {
             Log.e(TAG, "创建 ExoPlayer 失败", e)
             return false

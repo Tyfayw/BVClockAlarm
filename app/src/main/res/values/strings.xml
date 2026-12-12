@@ -59,6 +59,7 @@
     <string name="list_delete_message">「%1$s」将被永久删除。</string>
     <string name="list_exact_alarm_hint">未授权「精确闹钟」，响铃可能延迟</string>
     <string name="list_exact_alarm_action">去授权</string>
+    <string name="list_notification_hint">未授予通知权限，响铃时可能看不到界面</string>
 
     <!-- 重复规则 -->
     <string name="repeat_none">仅一次</string>
@@ -110,6 +111,7 @@
     <string name="edit_time_wheel_minute">分</string>
     <string name="edit_save_success">闹钟已保存</string>
     <string name="edit_save_failed">保存失败：%1$s</string>
+    <string name="edit_load_failed">读取原闹钟失败，已按新建处理</string>
     <string name="edit_need_bv_or_system">未填写 BV 号，将使用系统默认铃声</string>
     <string name="edit_delete_confirm_message">删除后无法恢复</string>
     <string name="edit_snooze_sheet_title">贪睡时长</string>

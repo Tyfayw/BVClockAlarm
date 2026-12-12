@@ -82,12 +82,16 @@ fun AlarmListTopBar(
 }
 
 /**
- * 精确闹钟权限缺失时的顶部提示条。
+ * 权限缺失时的顶部提示条。
  *
  * 整条可点击，点击直接跳系统授权页，不需要用户先理解权限名词。
+ * 文案由调用方传入，同一个组件同时服务于「精确闹钟」与「通知权限」两种缺失，
+ * 避免为每种权限各写一份几乎一样的布局。
  */
 @Composable
-fun ExactAlarmBanner(
+fun PermissionBanner(
+    text: String,
+    actionText: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,19 +106,47 @@ fun ExactAlarmBanner(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.list_exact_alarm_hint),
+            text = text,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textPrimary,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = stringResource(R.string.list_exact_alarm_action),
+            text = actionText,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
         )
     }
+}
+
+/** 精确闹钟权限缺失时的顶部提示条。 */
+@Composable
+fun ExactAlarmBanner(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PermissionBanner(
+        text = stringResource(R.string.list_exact_alarm_hint),
+        actionText = stringResource(R.string.list_exact_alarm_action),
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** 通知权限缺失时的顶部提示条：没有它，响铃时用户可能看不到任何界面。 */
+@Composable
+fun NotificationBanner(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PermissionBanner(
+        text = stringResource(R.string.list_notification_hint),
+        actionText = stringResource(R.string.list_exact_alarm_action),
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 /** 空列表占位：垂直居中的两行说明文案。 */

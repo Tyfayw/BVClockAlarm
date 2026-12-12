@@ -22,6 +22,7 @@ object AlarmListViewModelFactory {
             AlarmListViewModel(
                 repository = container.alarmRepository,
                 scheduler = container.alarmScheduler,
+                permissionChecker = container.permissionChecker,
                 appContext = appContext,
             )
         }

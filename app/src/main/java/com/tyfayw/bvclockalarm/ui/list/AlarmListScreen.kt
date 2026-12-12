@@ -77,6 +77,16 @@ fun AlarmListScreen(
                 )
             }
 
+            if (uiState.notificationMissing) {
+                NotificationBanner(
+                    onClick = viewModel::onNotificationBannerClick,
+                    modifier = Modifier.padding(
+                        horizontal = MiuiDimens.PageHorizontalPadding,
+                        vertical = MiuiDimens.CardSpacing,
+                    ),
+                )
+            }
+
             if (uiState.alarms.isEmpty() && !uiState.isLoading) {
                 AlarmEmptyState()
             } else {

@@ -21,6 +21,20 @@ interface SettingsRepository {
     /** 写入同意状态。 */
     suspend fun setPermissionAccepted(accepted: Boolean)
 
+    /**
+     * 上次检查时「系统权限是否齐全」。
+     *
+     * 这个字段只服务于一个判断：**区分「用户从没给过权限」与「给过又被撤销」**。
+     * 前者不该影响门禁（否则用户一拒绝就永远进不来），
+     * 后者才需要重新弹说明页（需求里的「撤销后重弹」）。
+     *
+     * 判定规则：只有当它从 true 变成 false 时，才认定是「被撤销」。
+     */
+    suspend fun isLastKnownAllGranted(): Boolean
+
+    /** 写入「上次检查时权限是否齐全」。 */
+    suspend fun setLastKnownAllGranted(granted: Boolean)
+
     /** 是否已完成首次引导（用于区分「首次启动」与「撤销后重弹」）。 */
     suspend fun isFirstLaunchDone(): Boolean
 

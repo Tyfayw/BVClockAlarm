@@ -14,7 +14,6 @@ import com.tyfayw.bvclockalarm.ui.about.AboutScreen
 import com.tyfayw.bvclockalarm.ui.edit.AlarmEditScreen
 import com.tyfayw.bvclockalarm.ui.list.AlarmListScreen
 import com.tyfayw.bvclockalarm.ui.navigation.Routes
-import com.tyfayw.bvclockalarm.ui.ring.RingingScreen
 import com.tyfayw.bvclockalarm.ui.settings.SettingsScreen
 
 /**
@@ -23,6 +22,10 @@ import com.tyfayw.bvclockalarm.ui.settings.SettingsScreen
  * 只有在门禁放行后才会被渲染（见 [AppRoot]），因此图内不存在门禁路由。
  * ViewModel 由各 Screen 内部通过 `viewModel(factory = ...)` 获取，
  * 保持 Screen 只接收回调参数、不暴露 NavController。
+ *
+ * 注意：响铃页**不**在这里被导航进入，而是由 [AppRoot] 以覆盖层形式渲染
+ * （原因见 AppRoot 内的注释）。本图的 [Routes.RINGING_PATTERN] 仅为保持路由完整，
+ * 避免将来需要深链接时重复定义。
  *
  * @param navController 可注入以便测试
  */
@@ -77,23 +80,6 @@ fun MainNavigationHost(
         // 关于
         composable(Routes.ABOUT) {
             AboutScreen(onBack = { navController.popBackStack() })
-        }
-
-        // 全屏响铃
-        composable(
-            route = Routes.RINGING_PATTERN,
-            arguments = listOf(
-                navArgument(Routes.ARG_ALARM_ID) { type = NavType.LongType },
-            ),
-        ) { backStackEntry ->
-            val alarmId = backStackEntry.arguments?.getLong(Routes.ARG_ALARM_ID) ?: NEW_ALARM_ID
-            RingingScreen(
-                alarmId = alarmId,
-                onFinished = {
-                    // 关闭/贪睡后回到列表，并移除响铃页避免返回键再次进入
-                    navController.popBackStack(Routes.ALARM_LIST, inclusive = false)
-                },
-            )
         }
     }
 }

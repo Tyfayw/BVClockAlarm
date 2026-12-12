@@ -90,29 +90,43 @@ class RingingActionReceiver : BroadcastReceiver() {
      * 这是比「不响」更严重的静默失败。读不到就用默认分钟数兜底。
      */
     private suspend fun handleSnooze(context: Context, alarmId: Long) {
-        var minutes = AlarmEntity.DEFAULT_SNOOZE_MINUTES
-        var scheduler: AlarmScheduler? = null
-        try {
-            val container = AppContainer.instance
-            scheduler = container.alarmScheduler
-            val alarm = container.alarmRepository.getById(alarmId)
-            if (alarm != null) {
-                if (alarm.snoozeMinutes > 0) minutes = alarm.snoozeMinutes
-            } else {
-                Log.w(TAG, "贪睡目标闹钟已不存在，仍按默认分钟数排程 id=$alarmId")
-            }
+        // 调度器必须先独立拿到：它和「读实体」是两件不相关的事，
+        // 读实体抛异常不能连累排程，否则贪睡会被静默丢掉（用户以为按了却没响）。
+        val scheduler = try {
+            AppContainer.instance.alarmScheduler
         } catch (e: IllegalStateException) {
             Log.e(TAG, "容器未初始化，贪睡无法排程 id=$alarmId", e)
+            null
+        }
+        if (scheduler == null) {
+            // 连调度器都没有就真的没法排贪睡了，只能停响铃，不能装作已排上
+            Log.e(TAG, "贪睡排程不可用，直接停响铃 id=$alarmId")
+            stopRinging(context)
+            return
+        }
+
+        var minutes = AlarmEntity.DEFAULT_SNOOZE_MINUTES
+        try {
+            val alarm = AppContainer.instance.alarmRepository.getById(alarmId)
+            if (alarm == null) {
+                Log.w(TAG, "贪睡目标闹钟已不存在，仍按默认分钟数排程 id=$alarmId")
+            } else if (alarm.snoozeMinutes <= 0) {
+                // 用户把该闹钟的贪睡关掉了：这是「关闭」语义，不能凭空造出一次延后响铃
+                Log.w(TAG, "该闹钟未启用贪睡，按关闭处理 id=$alarmId")
+                handleDismiss(context, alarmId)
+                return
+            } else {
+                minutes = alarm.snoozeMinutes
+            }
         } catch (e: Exception) {
             Log.e(TAG, "读取闹钟失败，用默认分钟数继续贪睡 id=$alarmId", e)
         }
-        if (scheduler != null) {
-            val triggerAt = AlarmTimeCalculator.snoozeUntil(System.currentTimeMillis(), minutes)
-            try {
-                scheduler.scheduleSnooze(alarmId, triggerAt)
-            } catch (e: Exception) {
-                Log.e(TAG, "贪睡排程失败 id=$alarmId", e)
-            }
+
+        val triggerAt = AlarmTimeCalculator.snoozeUntil(System.currentTimeMillis(), minutes)
+        try {
+            scheduler.scheduleSnooze(alarmId, triggerAt)
+        } catch (e: Exception) {
+            Log.e(TAG, "贪睡排程失败 id=$alarmId", e)
         }
         stopRinging(context)
     }

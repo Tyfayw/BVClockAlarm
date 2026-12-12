@@ -27,6 +27,7 @@ object AlarmEditViewModelFactory {
             emptyInput = appContext.getString(R.string.edit_bv_empty_error),
             invalidFormat = appContext.getString(R.string.edit_bv_invalid_format_error),
             saveFailed = appContext.getString(R.string.edit_save_failed),
+            loadFailed = appContext.getString(R.string.edit_load_failed),
         )
         return ViewModelFactory.factory {
             AlarmEditViewModel(

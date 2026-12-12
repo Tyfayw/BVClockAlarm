@@ -6,7 +6,9 @@ import android.util.Log
 import com.tyfayw.bvclockalarm.core.ApiResult
 import com.tyfayw.bvclockalarm.core.ErrorCode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -18,7 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
-import java.net.SocketTimeoutException
+import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -84,11 +86,23 @@ class BilibiliApiClient(
 
         val totalAttempts = BilibiliConfig.MAX_RETRY_COUNT + 1
         var lastRetryable: ApiResult.Error? = null
+        // 重试必须受总时长约束：单次超时只管一次调用，叠加 MAX_RETRY_COUNT 后
+        // 总耗时没有上限（最坏 (8s 连接 + 10s 读) × 3 + 退避），响铃场景会一直卡在「准备中」。
+        // 这里给整个重试链一个截止时刻，超出就不再发起新的尝试。
+        val retryDeadline = System.currentTimeMillis() + BilibiliConfig.RETRY_DEADLINE_MILLIS
 
         for (attempt in 0 until totalAttempts) {
+            // 用户已关闭响铃时协程会被取消；阻塞式的 execute() 感知不到取消，
+            // 没有这行就会在已取消的情况下继续把剩下的重试打完（最多再等十几秒）。
+            currentCoroutineContext().ensureActive()
             if (attempt > 0) {
+                val wait = backoffMillisFor(attempt)
+                if (System.currentTimeMillis() + wait >= retryDeadline) {
+                    // 没时间再等一轮退避了：保留已有结论，不再发起注定超预算的请求
+                    break
+                }
                 // 退避：给 CDN/风控恢复时间，避免连打触发 -412
-                delay(backoffMillisFor(attempt))
+                delay(wait)
             }
             val request = Request.Builder()
                 .url(requestUrl)
@@ -147,7 +161,9 @@ class BilibiliApiClient(
                     noRedirectClient.newCall(request).execute().use { response: Response ->
                         response.header("Location")
                     }
-                } catch (timeout: SocketTimeoutException) {
+                } catch (timeout: InterruptedIOException) {
+                    // callTimeout 到点抛的是 InterruptedIOException（OkHttp 的 "timeout"），
+                    // 不是 SocketTimeoutException；只捕后者会把超时误报成「网络不可用」。
                     Log.w(TAG, "短链跟随超时: $current", timeout)
                     return@withContext ApiResult.Error(
                         code = ErrorCode.TIMEOUT,
@@ -164,7 +180,13 @@ class BilibiliApiClient(
                 }
 
                 // 没有 Location 时说明已到落点：当前地址就是最终页
-                val next = location?.toHttpUrlOrNull()
+                // 注意 Location 允许是**相对路径**（如 `/video/BV1xx411c7mD`），
+                // 旧写法直接 toHttpUrlOrNull() 会得到 null，于是把仍然是 b23.tv 的短链当成落点返回，
+                // 上层从中提取不到 BV 号，报「短链展开失败」。用当前地址做基准解析，两种形态都能处理。
+                if (location.isNullOrBlank()) {
+                    return@withContext ApiResult.Success(current.toString())
+                }
+                val next = current.resolve(location)
                 if (next == null) {
                     return@withContext ApiResult.Success(current.toString())
                 }
@@ -188,7 +210,8 @@ class BilibiliApiClient(
     private fun executeOnce(request: Request): Outcome {
         val response = try {
             client.newCall(request).execute()
-        } catch (timeout: SocketTimeoutException) {
+        } catch (timeout: InterruptedIOException) {
+            // 同时覆盖 socket 读超时（SocketTimeoutException）与 callTimeout 的总时长超时
             Log.w(TAG, "请求超时: ${request.url}", timeout)
             return Outcome.Retryable(
                 ApiResult.Error(ErrorCode.TIMEOUT, BiliMessages.timeout(), timeout),
@@ -213,11 +236,18 @@ class BilibiliApiClient(
 
             val root = parseObject(bodyText, res.code)
             if (root == null) {
-                // 5xx 且响应体不是 JSON（如网关错误页）：可能是临时故障，值得重试
-                if (res.code >= 500) {
-                    return Outcome.Retryable(
-                        ApiResult.Error(ErrorCode.SERVER, BiliMessages.server(res.code)),
-                    )
+                // 风控拦截时前置层返回的是 HTML 错误页而不是 JSON。
+                // 412 是很明确的「请求被拦截」，直接给它对应的文案；
+                if (res.code == 412) {
+                    return Outcome.Fatal(BiliMessages.businessError(-res.code, null))
+                }
+                // 其余非 2xx 且响应体不是 JSON（如网关错误页）本质是 HTTP 层失败，
+                // 报 SERVER 比报 PARSE 更贴近事实：旧写法对 403/404 会显示「数据解析失败，接口可能已变动」，
+                // 把「被拦截」误导成「接口改了」，排查方向完全错误。
+                // 5xx 多为临时故障，值得重试；4xx 重试无意义。
+                if (!res.isSuccessful) {
+                    val error = ApiResult.Error(ErrorCode.SERVER, BiliMessages.server(res.code))
+                    return if (res.code >= 500) Outcome.Retryable(error) else Outcome.Fatal(error)
                 }
                 return Outcome.Fatal(ApiResult.Error(ErrorCode.PARSE, BiliMessages.parse()))
             }
@@ -272,6 +302,11 @@ class BilibiliApiClient(
                 .readTimeout(BilibiliConfig.READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                 // GET 用不到写超时，保持一致以免连接复用出现意外差异
                 .writeTimeout(BilibiliConfig.READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+                // 只设 connect/read 没有任何「整次调用」上限：本类还会重试 MAX_RETRY_COUNT 次，
+                // 最坏耗时可达 (8s 连接 + 10s 读) × 3 + 退避 1.2s ≈ 55s，
+                // 远超声明的 10 秒预算，闹钟会一直卡在「准备中」。
+                // callTimeout 给单次调用一个硬上限，让重试链总时长可控。
+                .callTimeout(BilibiliConfig.CALL_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                 .retryOnConnectionFailure(true)
                 .build()
         }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,11 +98,16 @@ fun MiuiWheelPicker(
     }
 
     // 滚动停下后回传值；只在真正变化时回调，避免频繁触发重组。
+    // 这里的 effect 不能在 selectedValue 变化时重建（会打断滚动中的手势），
+    // 所以用 rememberUpdatedState 让 collect 每次都读到最新的值，
+    // 否则它会一直拿 effect 启动那一刻的旧 selectedValue 做比较。
+    val latestSelectedValue by rememberUpdatedState(selectedValue)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
     LaunchedEffect(listState, values) {
         snapshotFlow { centerIndex }
             .collect { index ->
                 val value = values.getOrNull(index) ?: return@collect
-                if (value != selectedValue) onValueChange(value)
+                if (value != latestSelectedValue) latestOnValueChange(value)
             }
     }
 

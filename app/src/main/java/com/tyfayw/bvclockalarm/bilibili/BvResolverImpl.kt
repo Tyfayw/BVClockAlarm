@@ -109,13 +109,20 @@ class BvResolverImpl(
         // 常见落点直接是 https://www.bilibili.com/video/BV1xx411c7mD?...
         BvIdExtractor.extract(finalUrl)?.let { return ApiResult.Success(it) }
 
-        // 少数短链落到活动页/p 参数页，URL 里仍可能有 bvid 参数
-        val fromQuery = Regex("""[?&]bvid=([1-9A-HJ-NP-Za-km-z]{10})""")
+        // 少数短链落到活动页/p 参数页，URL 里仍可能有 bvid 参数。
+        // 旧写法有两个问题：
+        // 1. 只截 10 位 base58，而参数值本身**自带 BV 前缀**（...?bvid=BV1xx411c7mD），
+        //    于是把值开头的 "BV" 当正文吃掉，再拼一次 "BV" 得到 "BVBV1xx411c" —— 不为 null 但必然不存在；
+        // 2. 截断后的值可能被正则匹配成任意位置，拼出的 id 不带任何校验。
+        // 现在取出完整参数值，先按「已含 BV 号」解析，失败再当裸 10 位串补前缀，并做格式校验。
+        val paramValue = Regex("""[?&]bvid=([^&#\s]+)""")
             .find(finalUrl)
             ?.groupValues?.getOrNull(1)
-        if (fromQuery != null) {
-            // 交给统一提取器做大小写归一化，避免这里手拼出 BV/Bv 混杂的 id
-            BvIdExtractor.extract("BV$fromQuery")?.let { return ApiResult.Success(it) }
+        if (!paramValue.isNullOrBlank()) {
+            // 交给统一提取器做前缀补齐与大小写归一化，避免这里手拼出 BV/Bv 混杂的 id
+            val fromParam = BvIdExtractor.extract(paramValue)
+                ?: BvIdExtractor.extract("BV$paramValue")?.takeIf { BvIdExtractor.isValidFormat(it) }
+            if (fromParam != null) return ApiResult.Success(fromParam)
         }
 
         Log.w(TAG, "短链落地地址中未找到 BV 号: $finalUrl")

@@ -61,11 +61,15 @@
             android:name=".alarm.AlarmReceiver"
             android:exported="false" />
 
-        <!-- 开机广播：恢复所有已启用闹钟 -->
+        <!-- 开机广播：恢复所有已启用闹钟
+             必须 exported="true"：BOOT_COMPLETED / TIME_SET 等是系统进程（uid=system）
+             发出的广播，exported="false" 只允许同 UID 应用投递，系统广播会被直接丢弃，
+             后果是重启后所有闹钟静默失联。安全性由 onReceive 里的 action 白名单兜底，
+             且 rescheduleAll 本身幂等，被外部重复触发无副作用。 -->
         <receiver
             android:name=".alarm.BootReceiver"
             android:enabled="true"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />

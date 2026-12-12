@@ -10,15 +10,19 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.tyfayw.bvclockalarm.MainActivity
 import com.tyfayw.bvclockalarm.R
+import com.tyfayw.bvclockalarm.bilibili.BilibiliConfig
 import com.tyfayw.bvclockalarm.core.ApiResult
 import com.tyfayw.bvclockalarm.core.AppContainer
 import com.tyfayw.bvclockalarm.core.ErrorCode
 import com.tyfayw.bvclockalarm.data.db.AlarmEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 响铃前台服务：唯一负责「发出声音 + 振动 + 全屏通知」的地方。
@@ -36,6 +40,7 @@ class RingingService : LifecycleService() {
 
     private lateinit var audioPlayer: AlarmAudioPlayer
     private lateinit var vibrateHelper: VibrateHelper
+    private lateinit var wakeLock: RingingWakeLock
     private var currentAlarmId: Long = AlarmEntity.ID_UNSET
     private var fallbackNotice: String? = null
 
@@ -45,10 +50,19 @@ class RingingService : LifecycleService() {
      */
     private var currentVolumeRamp: Boolean = true
 
+    /**
+     * 当前闹钟的贪睡时长；0 表示用户关掉了贪睡。
+     *
+     * 通知在同步段就要发出去（早于读库），那一刻还不知道真实值，因此先用默认值占位，
+     * 读到实体后立即回写并刷新通知的 action —— 否则「贪睡＝关闭」的闹钟也会挂着贪睡按钮。
+     */
+    private var cachedSnoozeMinutes: Int = AlarmEntity.DEFAULT_SNOOZE_MINUTES
+
     override fun onCreate() {
         super.onCreate()
         audioPlayer = AlarmAudioPlayer(this)
         vibrateHelper = VibrateHelper(this)
+        wakeLock = RingingWakeLock(this)
         // 主直链 + 备用直链全部失败（直链过期最常见）时，立刻降级系统铃声而不是静默
         audioPlayer.onAllSourcesFailed = {
             onAudioFailed(getString(R.string.ring_fallback_notice), null)
@@ -60,18 +74,34 @@ class RingingService : LifecycleService() {
         val alarmId = intent?.getLongExtra(AlarmIntentArgs.EXTRA_ALARM_ID, AlarmEntity.ID_UNSET)
             ?: AlarmEntity.ID_UNSET
         if (alarmId == AlarmEntity.ID_UNSET) {
-            // 系统用 null intent 重启服务时没有闹钟可响，直接退出，不要留下空壳前台服务
+            // 系统用 null intent 重启服务时没有闹钟可响，直接退出，不要留下空壳前台服务。
+            // 但本服务是由 startForegroundService 拉起的：不先进前台就 stopSelf，
+            // 5 秒计时仍然会走完并抛 ForegroundServiceDidNotStartInTimeException。
+            // 所以先补一个「正在准备」的通知再自停。
             Log.e(TAG, "缺少合法 alarmId，服务自停")
+            startAsForeground(buildNotification(AlarmEntity.ID_UNSET, getString(R.string.ring_loading_audio), 0))
             stopSelf()
             return START_NOT_STICKY
         }
         currentAlarmId = alarmId
 
         // —— 同步段：必须先上通知，任何网络代码都不能出现在这之前 ——
-        startAsForeground(buildNotification(alarmId, getString(R.string.ring_loading_audio)))
+        startAsForeground(
+            buildNotification(alarmId, getString(R.string.ring_loading_audio), cachedSnoozeMinutes),
+        )
+
+        // 唤醒锁也必须在同步段拿：熄屏是闹钟最常见的触发场景，
+        // 晚一步获取，CPU 可能已经休眠，后面的解析与播放直接卡死。
+        // 用 renew 而不是 acquire：acquire 在已持有时直接返回，重复 onStartCommand
+        // 不会重新计时，10 分钟超时可能正好落在第二只闹钟响到一半时。
+        wakeLock.renew()
 
         lifecycleScope.launch {
             val alarm = loadAlarm(alarmId)
+            if (!isAlive()) {
+                Log.w(TAG, "服务已销毁，放弃本次响铃 id=$alarmId")
+                return@launch
+            }
             publishSession(alarmId, alarm, preparing = true)
             if (alarm == null) {
                 Log.e(TAG, "闹钟实体不存在 id=$alarmId")
@@ -79,6 +109,11 @@ class RingingService : LifecycleService() {
                 return@launch
             }
             currentVolumeRamp = alarm.volumeRamp
+            // 贪睡时长以实体为准：同步段用的是默认值，这里回写并刷新通知按钮
+            if (alarm.snoozeMinutes != cachedSnoozeMinutes) {
+                cachedSnoozeMinutes = alarm.snoozeMinutes
+                updateNotification(getString(R.string.ring_loading_audio))
+            }
             if (alarm.vibrate) {
                 try {
                     vibrateHelper.start()
@@ -95,6 +130,9 @@ class RingingService : LifecycleService() {
     /** 读闹钟；失败一律返回 null，让上层走系统铃声兜底而不是崩掉。 */
     private suspend fun loadAlarm(alarmId: Long): AlarmEntity? = try {
         AppContainer.instance.alarmRepository.getById(alarmId)
+    } catch (c: CancellationException) {
+        // 服务销毁导致的取消不是「读取失败」，必须原样抛出，否则会继续去放系统铃声
+        throw c
     } catch (e: Exception) {
         Log.e(TAG, "读取闹钟失败 id=$alarmId", e)
         null
@@ -103,31 +141,48 @@ class RingingService : LifecycleService() {
     /**
      * 解析并播放。B 站不可用时**一定**退到系统铃声：
      * 闹钟的核心承诺是「一定会响」，音源只是附加体验。
+     *
+     * 整条解析链有硬超时：两次串行接口 × 重试 × callTimeout 叠加起来最坏能到 70 秒以上，
+     * 那段时间里只有振动、没有任何声音，用户完全可能以为闹钟没响。
+     * 超过预算就当作解析失败，立刻降级。
      */
     private suspend fun startAudio(alarm: AlarmEntity) {
+        if (!isAlive()) return
         val bvId = alarm.bvId
         if (bvId.isNullOrBlank()) {
             // 用户没绑 B 站视频（或已解绑），直接用系统铃声，这不是错误
             onAudioFailed(null, null)
             return
         }
-        val result = try {
-            val container = AppContainer.instance
-            container.bvAudioCache.getOrResolve(bvId) { container.bvResolver.resolvePlayable(it) }
+        val resolved = try {
+            withTimeoutOrNull(RING_RESOLVE_BUDGET_MILLIS) {
+                val container = AppContainer.instance
+                container.bvAudioCache.getOrResolve(bvId) { container.bvResolver.resolvePlayable(it) }
+            }
+        } catch (c: CancellationException) {
+            // 服务销毁 / 用户关闭时协程被取消：不是错误，更不能在这里另起一路铃声
+            throw c
         } catch (e: Exception) {
             Log.e(TAG, "解析 B 站音频异常 bvId=$bvId", e)
             ApiResult.Error(ErrorCode.UNKNOWN, getString(R.string.error_unknown, e.message ?: ""), e)
         }
+        if (!isAlive()) return
+        val result = resolved ?: run {
+            Log.e(TAG, "解析 B 站音频超时（>${RING_RESOLVE_BUDGET_MILLIS}ms），降级系统铃声 bvId=$bvId")
+            ApiResult.Error(ErrorCode.TIMEOUT, getString(R.string.error_timeout))
+        }
         when (result) {
             is ApiResult.Success -> {
                 val source = result.data.audioSource
-                // 主直链 + backupUrls 一起交给播放器，它会在失败时自行换源
+                // 主直链 + backupUrls 一起交给播放器，它会在失败时自行换源。
+                // Referer 必须带上：B 站 CDN 校验来源页，缺了直链一律 403。
                 val urls = listOf(source.url) + source.backupUrls
-                if (!audioPlayer.playBvAudio(urls, alarm.volumeRamp)) {
+                val started = audioPlayer.playBvAudio(urls, alarm.volumeRamp, bilibiliReferer(bvId))
+                if (!started) {
                     Log.w(TAG, "ExoPlayer 起播失败，降级系统铃声")
                     onAudioFailed(getString(R.string.ring_fallback_notice), null)
                 } else {
-                    updateNotification(getString(R.string.ring_notification_text))
+                    publishReady(bvTitle = result.data.videoInfo.title)
                 }
             }
             is ApiResult.Error -> {
@@ -143,10 +198,42 @@ class RingingService : LifecycleService() {
     }
 
     /**
+     * 播放成功收尾：把「正在准备」摘掉并补上视频标题。
+     *
+     * 漏掉这一步会让响铃页永久停在「正在准备 B 站音频…」，
+     * 因为 RingingScreen 里 preparing 的优先级高于其它提示，会一直把真实内容挡住。
+     */
+    private fun publishReady(bvTitle: String?) {
+        RingingSessionHolder.update { session ->
+            session.copy(
+                bvTitle = bvTitle ?: session.bvTitle,
+                preparing = false,
+            )
+        }
+        updateNotification(getString(R.string.ring_notification_text))
+    }
+
+    /** 服务是否仍然存活（未被销毁）；销毁后不得再启动任何播放。 */
+    private fun isAlive(): Boolean = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    /** B 站直链要求的 Referer；取不到就不加，交由播放失败走降级。 */
+    private fun bilibiliReferer(bvId: String): String? = try {
+        BilibiliConfig.refererFor(bvId)
+    } catch (e: Exception) {
+        Log.w(TAG, "构造 Referer 失败 bvId=$bvId", e)
+        null
+    }
+
+    /**
      * 降级：播系统闹铃 + 把提示写进会话供响铃页展示。
      * 即使系统铃声也拿不到，也保持振动并停留在前台，绝不自停。
      */
     private fun onAudioFailed(notice: String?, errorNotice: String?) {
+        // 服务已被销毁（用户点了关闭）时再播铃声会变成「关了还在响」，且没人负责停
+        if (!isAlive()) {
+            Log.w(TAG, "服务已销毁，跳过降级播放 id=$currentAlarmId")
+            return
+        }
         if (notice != null) fallbackNotice = notice
         if (!audioPlayer.playFallbackRingtone(currentVolumeRamp)) {
             Log.e(TAG, "系统铃声也无法播放，仅保留振动 id=$currentAlarmId")
@@ -206,10 +293,16 @@ class RingingService : LifecycleService() {
 
     private fun updateNotification(text: String) = guard("更新通知") {
         getSystemService(NotificationManager::class.java)
-            ?.notify(NOTIFICATION_ID, buildNotification(currentAlarmId, text))
+            ?.notify(NOTIFICATION_ID, buildNotification(currentAlarmId, text, cachedSnoozeMinutes))
     }
 
-    private fun buildNotification(alarmId: Long, text: String): Notification {
+    /**
+     * 构造响铃通知。
+     *
+     * [snoozeMinutes] 为 0 时不加「贪睡」按钮：那个闹钟本身就不该有贪睡，
+     * 点了只会进 RingingActionReceiver，白跑一趟还要读库。
+     */
+    private fun buildNotification(alarmId: Long, text: String, snoozeMinutes: Int): Notification {
         val contentIntent = PendingIntent.getActivity(
             this,
             REQUEST_CONTENT,
@@ -231,7 +324,10 @@ class RingingService : LifecycleService() {
             .setShowWhen(false)
             .setContentIntent(contentIntent)
             .addAction(0, getString(R.string.ring_dismiss), actionIntent(alarmId, false))
-            .addAction(0, getString(R.string.ring_snooze), actionIntent(alarmId, true))
+
+        if (snoozeMinutes > 0) {
+            builder.addAction(0, getString(R.string.ring_snooze), actionIntent(alarmId, true))
+        }
 
         if (canUseFullScreenIntent()) {
             builder.setFullScreenIntent(contentIntent, true)
@@ -274,6 +370,8 @@ class RingingService : LifecycleService() {
         // 顺序：先静音（用户最在意），再清会话（UI 依据），最后撤通知
         guard("释放播放器") { audioPlayer.stop() }
         guard("停止振动") { vibrateHelper.stop() }
+        // 与 acquire 成对释放；即便上面任何一步抛异常，也必须走到这里，否则白耗电
+        guard("释放唤醒锁") { wakeLock.release() }
         RingingSessionHolder.clear()
         guard("移除前台通知") {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -296,5 +394,14 @@ class RingingService : LifecycleService() {
         const val REQUEST_CONTENT = 2001
         const val REQUEST_DISMISS = 2002
         const val REQUEST_SNOOZE = 2003
+
+        /**
+         * 解析 B 站音频的总预算。
+         *
+         * 底层是「视频信息 + 播放地址」两次串行请求，各自带 8s 连接 / 12s 读取超时，
+         * 再叠加重试退避，最坏能拖到一分钟以上。而这段时间用户只听到振动。
+         * 超过这个预算就当作解析失败、立刻降级系统铃声 —— 闹钟首要承诺是「一定响」。
+         */
+        const val RING_RESOLVE_BUDGET_MILLIS = 10_000L
     }
 }

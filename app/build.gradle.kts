@@ -18,11 +18,36 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
+
+    signingConfigs {
+        // 只有四个环境变量齐全、且 keystore 文件真实存在时才创建有效签名。
+        // 注意：仅判断环境变量是否存在还不够，变量存在但文件缺失会在打包阶段
+        // 抛出很难懂的错误，因此这里顺带验证文件存在性。
+        create("release") {
+            val storePath = System.getenv("BVCLOCKALARM_KEYSTORE")
+            val storePasswordValue = System.getenv("BVCLOCKALARM_KEYSTORE_PASSWORD")
+            val aliasValue = System.getenv("BVCLOCKALARM_KEY_ALIAS")
+            val keyPasswordValue = System.getenv("BVCLOCKALARM_KEY_PASSWORD")
+            if (storePath != null && storePasswordValue != null &&
+                aliasValue != null && keyPasswordValue != null &&
+                file(storePath).exists()
+            ) {
+                storeFile = file(storePath)
+                storePassword = storePasswordValue
+                keyAlias = aliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
+    // release 签名是否真的可用：文件存在才算数
+    val releaseSigningReady: Boolean =
+        System.getenv("BVCLOCKALARM_KEYSTORE")?.let { file(it).exists() } == true
 
     buildTypes {
         debug {
@@ -36,6 +61,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // release 签名从环境变量读取，凭据绝不入库。
+            // 未配置签名时**不设置 signingConfig**，产出 app-release-unsigned.apk。
+            // 这里不能回落到 debug 签名：debug keystore 位于用户主目录的 .android/ 下，
+            // 在受限环境下创建会失败（debug.keystore.lock 无写权限），
+            // 反而让整个 release 构建直接挂掉。未签名产物至少能完整构建出来，
+            // 由使用者用自己的密钥签名后再分发。
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -76,6 +110,10 @@ android {
     lint {
         warningsAsErrors = false
         abortOnError = false
+        // lintVitalRelease 会去下载 com.android.tools.lint:lint-gradle，
+        // 离线/受限环境下必然失败并连累 assembleRelease。
+        // 本项目在 CI 里单独跑 `gradlew lint`，不把 lint 绑进打包链路。
+        checkReleaseBuilds = false
     }
 }
 

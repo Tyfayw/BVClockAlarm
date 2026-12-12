@@ -44,6 +44,9 @@ object BilibiliConfig {
         put("User-Agent", USER_AGENT)
         put("Accept", "application/json, text/plain, */*")
         put("Accept-Language", "zh-CN,zh;q=0.9")
+        // 与 Referer 配合的来源标识：缺了它部分 WAF 规则会把请求当作跨站脚本请求拦下。
+        // README 的「接口配置集中位置」一节声明过这个头，代码此前漏了，属于实现与文档不一致。
+        put("Origin", "https://www.bilibili.com")
         bvId?.let { put("Referer", refererFor(it)) }
     }
 
@@ -62,8 +65,25 @@ object BilibiliConfig {
     const val CONNECT_TIMEOUT_MILLIS = 8_000L
     const val READ_TIMEOUT_MILLIS = 10_000L
 
+    /**
+     * 单次调用的硬上限（毫秒）。
+     *
+     * connect/read 只是单个阶段的上限，叠加 [MAX_RETRY_COUNT] 次重试后
+     * 最坏耗时可以到几十秒；callTimeout 覆盖「连接 + 发送 + 读完响应」全过程，
+     * 是保证响铃链路不超时的最后一道闸。
+     */
+    const val CALL_TIMEOUT_MILLIS = 12_000L
+
     /** 单个请求的重试次数（仅对可重试错误生效）。 */
     const val MAX_RETRY_COUNT = 2
+
+    /**
+     * 整个重试链的总时长上限（毫秒）。
+     *
+     * 它与 [CALL_TIMEOUT_MILLIS] 是两个层次：后者管「一次调用」，前者管「一条请求的全部重试」。
+     * 只设前者时，最坏耗时仍是 3 × callTimeout，响铃链路依然可能超预算。
+     */
+    const val RETRY_DEADLINE_MILLIS = 15_000L
 
     /** 重试退避基数（毫秒），第 n 次重试等待 base * 2^(n-1)。 */
     const val RETRY_BACKOFF_MILLIS = 400L
@@ -77,11 +97,15 @@ object BilibiliConfig {
     fun messageForCode(context: Context, code: Int, fallbackMessage: String?): String = when (code) {
         -404 -> context.getString(R.string.error_bv_not_found)
         -403 -> context.getString(R.string.error_bv_forbidden)
-        -412 -> context.getString(R.string.error_bv_risk_control)
+        // -412 与 -352 都是「请求被风控拦截」：前者是整体拦截，后者是 wbi/校验失败。
+        // 旧写法漏了 -352，会掉到 else 分支把接口原文（多为英文/乱码）抛给用户。
+        -412, -352 -> context.getString(R.string.error_bv_risk_control)
         -101 -> context.getString(R.string.error_bv_need_login)
-        0 -> context.getString(R.string.error_unknown)
+        // error_unknown 带 %1$s 占位符，必须传参。旧写法在无 message 的未知码上
+        // 会把「未知错误：%1$s」原样展示给用户。
+        0 -> context.getString(R.string.error_unknown, code.toString())
         else -> fallbackMessage?.takeIf { it.isNotBlank() }
-            ?: context.getString(R.string.error_unknown)
+            ?: context.getString(R.string.error_unknown, code.toString())
     }
 
     /** 把业务码映射为统一错误码，便于 UI 侧区分处理。 */

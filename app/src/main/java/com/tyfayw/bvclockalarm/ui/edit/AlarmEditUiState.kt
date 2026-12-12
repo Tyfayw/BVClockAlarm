@@ -67,10 +67,12 @@ data class AlarmEditUiState(
  * ViewModel 无法自己取得、必须由工厂从 strings.xml 注入的文案。
  *
  * @property saveFailed 形如 `保存失败：%1$s`，ViewModel 用 String.format 填入原因
+ * @property loadFailed 进入编辑页时读取原闹钟失败的提示
  */
 @Immutable
 data class EditMessages(
     val emptyInput: String,
     val invalidFormat: String,
     val saveFailed: String,
+    val loadFailed: String,
 )

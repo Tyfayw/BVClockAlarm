@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tyfayw.bvclockalarm.core.ApiResult
+import com.tyfayw.bvclockalarm.core.BvIdExtractor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -59,6 +61,10 @@ class BvAudioCacheImpl(context: Context) : BvAudioCache {
         // 不用「try 表达式 + elvis」写法：elvis 不能直接接在 try/catch 之后，需先落地成变量
         val raw: String? = try {
             appContext.bvAudioDataStore.data.first()[preferencesKey(key)]
+        } catch (cancellation: CancellationException) {
+            // 取消不是失败：必须原样抛出，否则 withContext 的取消语义被吞掉，
+            // 调用方（响铃服务）在销毁后还会继续走后面的解析/播放流程
+            throw cancellation
         } catch (io: Exception) {
             // 读取失败（磁盘 IO / 文件损坏）：当作未缓存让上层重新解析，绝不向外抛
             Log.w(TAG, "读取缓存失败: $bvId", io)
@@ -71,7 +77,14 @@ class BvAudioCacheImpl(context: Context) : BvAudioCache {
             Log.w(TAG, "缓存结构不完整，视为未命中: $bvId")
             return@withContext null
         }
-        dto.toModel()
+        val cached = dto.toModel()
+        // 接口契约写明「未缓存或已过期时返回 null」，这里必须自己执行过期判定：
+        // 旧实现只在 getOrResolve 里判断，直接调 get() 的调用方会拿到一条已过期的 CDN 直链。
+        if (!cached.isUsableAt(System.currentTimeMillis())) {
+            Log.i(TAG, "缓存已过期: $bvId")
+            return@withContext null
+        }
+        cached
     }
 
     override suspend fun put(entry: CachedBvAudio): Unit = withContext(Dispatchers.IO) {
@@ -86,6 +99,8 @@ class BvAudioCacheImpl(context: Context) : BvAudioCache {
 
         try {
             appContext.bvAudioDataStore.edit { prefs -> prefs[preferencesKey(key)] = payload }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (io: Exception) {
             // 写入失败不影响本次播放（数据已在内存），仅丢失下次复用机会
             Log.w(TAG, "写入缓存失败: ${entry.bvId}", io)
@@ -96,6 +111,8 @@ class BvAudioCacheImpl(context: Context) : BvAudioCache {
         val key = cacheKey(bvId) ?: return@withContext
         try {
             appContext.bvAudioDataStore.edit { prefs -> prefs.remove(preferencesKey(key)) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (io: Exception) {
             Log.w(TAG, "删除缓存失败: $bvId", io)
         }
@@ -145,9 +162,24 @@ class BvAudioCacheImpl(context: Context) : BvAudioCache {
     // 内部工具
     // ------------------------------------------------------------------
 
-    /** 键名：`bv_audio_cache_<bvId>`；bvId 为空时返回 null，避免写脏键。 */
-    private fun cacheKey(bvId: String): String? =
-        bvId.trim().takeIf { it.isNotEmpty() }?.let { KEY_PREFIX + it }
+    /**
+     * 键名：`bv_audio_cache_<规范 BV 号>`；bvId 为空时返回 null，避免写脏键。
+     *
+     * 这里做一次归一化是为了让 key 只取决于「视频身份」而不是「调用方怎么写的」：
+     * 读路径收的是闹钟库里存的 bvId，写路径用的是 `resolved.data.videoInfo.bvId`，
+     * 两者来源不同（前者可能是用户历史输入、大小写不同或误存成整条链接），
+     * 只要有一处不同就会拆成两个键，表现为缓存永不命中、每次响铃都重新请求 B 站。
+     * 当前生产链路两边恰好都是已归一化的 BV 号，所以这是**防御性修复**，
+     * 不是已观测到的故障。
+     */
+    private fun cacheKey(bvId: String): String? {
+        val trimmed = bvId.trim()
+        if (trimmed.isEmpty()) return null
+        // 能提取出规范 BV 号就用规范的；提取不到（例如调用方传了非 BV 文本）退回原串，
+        // 保证写入与读取永远用同一套规则
+        val normalized = BvIdExtractor.extract(trimmed) ?: trimmed
+        return KEY_PREFIX + normalized
+    }
 
     private fun preferencesKey(name: String): Preferences.Key<String> =
         stringPreferencesKey(name)

@@ -86,6 +86,9 @@ fun RingtoneSectionCard(
                         if (verifying) R.string.edit_bv_verifying else R.string.edit_bv_verify,
                     ),
                     onClick = onVerify,
+                    // MiuiSecondaryButton 内部会 fillMaxWidth，在 Row 里必须先由 weight 分配槽位，
+                    // 否则它会吃满整行，把后面的「改用系统铃声」挤成 0 宽度而无法点击。
+                    modifier = Modifier.weight(1f),
                     enabled = !verifying,
                 )
                 MiuiTextButton(

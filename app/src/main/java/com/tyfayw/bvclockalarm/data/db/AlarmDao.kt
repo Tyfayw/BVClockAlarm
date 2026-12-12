@@ -63,8 +63,14 @@ interface AlarmDao {
      *
      * 列表页的开关与编辑页可能同时存在，整行 update 会用陈旧的副本覆盖掉
      * 编辑页刚改的铃声或重复规则；单列更新把冲突面收缩到最小。
+     *
+     * **同时复位 fired_once**：这是「重新启用」语义的关键。
+     * 单次闹钟响过一次后 fired_once 会留在 1，若这里不清零，
+     * 用户关掉再打开开关时 schedule() 算出的下一次触发时间仍是 null，
+     * 结果「开关是开的，但永远不会响」——一条静默失效的闹钟。
+     * 只在 enabled = 1 时清零：关闭动作不应抹掉「已响过」的历史事实。
      */
-    @Query("UPDATE alarms SET enabled = :enabled WHERE id = :id")
+    @Query("UPDATE alarms SET enabled = :enabled, fired_once = CASE WHEN :enabled = 1 THEN 0 ELSE fired_once END WHERE id = :id")
     suspend fun setEnabled(id: Long, enabled: Boolean): Int
 
     /**

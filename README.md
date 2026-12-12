@@ -57,7 +57,7 @@ UI 风格参考 MIUI 12/13 的设计语言（大圆角卡片、超大轻量时�
 | 播放 | Media3 / ExoPlayer 1.3.1 |
 | 网络 | OkHttp 4.12.0 + kotlinx.serialization 1.6.3 |
 | 协程 | kotlinx-coroutines 1.8.1 |
-| 构建 | AGP 8.5.0、Gradle 8.7、KSP 1.9.24-1.0.20、JDK 17 |
+| 构建 | AGP 8.4.2、Gradle 8.7、KSP 1.9.24-1.0.20、JDK 17 |
 | 兼容 | minSdk 26（Android 8.0），targetSdk / compileSdk 34（Android 14） |
 
 ---

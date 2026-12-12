@@ -14,10 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.tyfayw.bvclockalarm.core.GateState
 import com.tyfayw.bvclockalarm.ui.gate.PermissionGateScreen
+import com.tyfayw.bvclockalarm.ui.ring.RingingScreen
 import com.tyfayw.bvclockalarm.ui.theme.LocalMiuiColors
 import com.tyfayw.bvclockalarm.ui.theme.MiuiDimens
 
@@ -34,6 +36,8 @@ import com.tyfayw.bvclockalarm.ui.theme.MiuiDimens
  * @param onOpenExactAlarmSettings 跳系统精确闹钟设置
  * @param onRequestIgnoreBatteryOptimizations 请求电池优化白名单
  * @param onOpenFullScreenIntentSettings 跳全屏通知设置（Android 14+）
+ * @param pendingRingingAlarmId 由通知/全屏意图拉起时要求立即进入的响铃页；null 表示无
+ * @param onRingingConsumed 响铃页已导航，通知 Activity 清空待处理参数
  */
 @Composable
 fun AppRoot(
@@ -44,11 +48,18 @@ fun AppRoot(
     onOpenExactAlarmSettings: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
     onOpenFullScreenIntentSettings: () -> Unit,
+    pendingRingingAlarmId: Long? = null,
+    onRingingConsumed: () -> Unit = {},
 ) {
     val colors = LocalMiuiColors.current
 
     // 记录用户是否点过「不同意」，用于在说明页顶部展示强化提示。
     var declinedOnce by remember { mutableStateOf(false) }
+
+    // 响铃页需要在门禁之外也能到达：用户可能在闹钟已设好之后才撤销权限，
+    // 此时门禁会重新变成 Pending，但闹钟该响还得响，否则就是「权限一撤，闹钟全废」。
+    // 用 rememberUpdatedState 保证回调是最新的，又不进入 LaunchedEffect 的 key。
+    val currentOnRingingConsumed by rememberUpdatedState(onRingingConsumed)
 
     Box(
         modifier = Modifier
@@ -94,6 +105,16 @@ fun AppRoot(
                     )
                 }
             }
+        }
+
+        // 响铃页以覆盖层形式压在门禁之上：无论门禁是什么状态，
+        // 只要有闹钟正在响，用户都必须看到并能关掉它。
+        val ringingId = pendingRingingAlarmId
+        if (ringingId != null) {
+            RingingScreen(
+                alarmId = ringingId,
+                onFinished = { currentOnRingingConsumed() },
+            )
         }
     }
 }

@@ -42,8 +42,23 @@ class AlarmEditViewModel(
 
     init {
         viewModelScope.launch {
-            val existing =
+            // 读库失败必须收敛到「可操作的空状态」而不是一直 loading：
+            // isLoading 为 true 时时间轮盘不显示、保存按钮也不响应，
+            // 用户会看到一页永远加载不出来的空白，只能退出去。
+            val existing = try {
                 if (alarmId != AlarmEntity.ID_UNSET) repository.getById(alarmId) else null
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        alarmId = AlarmEntity.ID_UNSET,
+                        isLoading = false,
+                        saveError = messages.loadFailed,
+                    )
+                }
+                return@launch
+            }
             if (existing == null) {
                 // 新建，或编辑目标已被删除：都回落到「新建」默认值，避免半死状态。
                 _uiState.update { it.copy(alarmId = AlarmEntity.ID_UNSET, isLoading = false) }
@@ -79,8 +94,21 @@ class AlarmEditViewModel(
      * 用户改了 BV 号却还显示旧标题是典型的「状态骗人」，
      * 这里宁可让用户再点一次校验，也不保留过期信息。
      */
-    fun onBvInputChange(input: String) = _uiState.update {
-        it.copy(bvInput = input, bvCheck = BvCheckState.Idle)
+    fun onBvInputChange(input: String) = _uiState.update { state ->
+        // 输入里提取出的 BV 号没变（例如只改了链接里的参数），保留已校验的标题，
+        // 避免用户只是补个 ?p=2 就把刚查到的标题弄丢。
+        if (state.bvId != null && BvIdExtractor.extract(input) == state.bvId) {
+            return@update state.copy(bvInput = input)
+        }
+        // 除了清校验结果，还必须清掉 bvId / videoTitle：
+        // 它们是「保存时真正落库的铃声」，不清的话用户改完 BV 号却忘了点校验就保存时，
+        // 库里写的仍是上一个视频（界面显示的却是新输入），响铃时放旧视频且没有任何提示。
+        state.copy(
+            bvInput = input,
+            bvId = null,
+            videoTitle = null,
+            bvCheck = BvCheckState.Idle,
+        )
     }
 
     /** 改用系统铃声：清空 BV 号与标题。 */
@@ -216,7 +244,12 @@ class AlarmEditViewModel(
         vibrate = vibrate,
         volumeRamp = volumeRamp,
         createdAt = createdAt,
-        firedOnce = firedOnce,
+        // 编辑保存 = 重新起一轮：清掉「已响过」标记。
+        // 单次闹钟响过一轮后 firedOnce 留在库里为 true，AlarmTimeCalculator.nextTriggerAt()
+        // 对它直接返回 null，AlarmSchedulerImpl 拿到 null 只做 cancel 就退出。
+        // 若这里原样写回 true，用户改完时间/标签甚至改成重复后，界面上一切正常却永远不会再响。
+        // 进编辑页时（fromEntity）保持读入，只有「保存」这个动作才视为重新起一轮。
+        firedOnce = false,
     )
 
     /** 用数据库实体覆盖编辑态。 */

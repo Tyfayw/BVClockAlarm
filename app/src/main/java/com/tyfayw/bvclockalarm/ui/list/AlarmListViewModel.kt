@@ -12,6 +12,7 @@ import com.tyfayw.bvclockalarm.core.AlarmTimeCalculator
 import com.tyfayw.bvclockalarm.core.TimeFormatter
 import com.tyfayw.bvclockalarm.data.AlarmRepository
 import com.tyfayw.bvclockalarm.data.db.AlarmEntity
+import com.tyfayw.bvclockalarm.permission.PermissionChecker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,12 +48,14 @@ data class AlarmListItem(
  * @property alarms 已排序的闹钟列表
  * @property isLoading 首次数据库订阅尚未返回
  * @property exactAlarmMissing 精确闹钟权限缺失，需要在顶部显示提示横幅
+ * @property notificationMissing 通知权限缺失，需要在顶部显示提示横幅
  */
 @Immutable
 data class AlarmListUiState(
     val alarms: List<AlarmListItem> = emptyList(),
     val isLoading: Boolean = true,
     val exactAlarmMissing: Boolean = false,
+    val notificationMissing: Boolean = false,
 )
 
 /**
@@ -67,6 +70,7 @@ data class AlarmListUiState(
 class AlarmListViewModel(
     private val repository: AlarmRepository,
     private val scheduler: AlarmScheduler,
+    private val permissionChecker: PermissionChecker,
     private val appContext: Context,
 ) : ViewModel() {
 
@@ -84,6 +88,7 @@ class AlarmListViewModel(
                 alarms = alarms.map { it.toListItem(nowMillis) },
                 isLoading = false,
                 exactAlarmMissing = !scheduler.canScheduleExactAlarms(),
+                notificationMissing = !permissionChecker.hasNotificationPermission(appContext),
             )
         }.stateIn(
             scope = viewModelScope,
@@ -120,6 +125,11 @@ class AlarmListViewModel(
     /** 精确闹钟横幅点击：跳系统授权页。 */
     fun onExactAlarmBannerClick() {
         scheduler.openExactAlarmSettings()
+    }
+
+    /** 通知权限横幅点击：跳系统通知设置页。 */
+    fun onNotificationBannerClick() {
+        permissionChecker.openNotificationSettings(appContext)
     }
 
     /** 把一个实体换算成卡片的展示数据。 */

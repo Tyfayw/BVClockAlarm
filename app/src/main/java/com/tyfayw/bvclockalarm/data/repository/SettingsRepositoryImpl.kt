@@ -85,6 +85,27 @@ class SettingsRepositoryImpl(
 
     override suspend fun isFirstLaunchDone(): Boolean = firstLaunchDone.first()
 
+    /**
+     * 上次检查时权限是否齐全。
+     *
+     * 与 [permissionAccepted] 一样走 preferences flow（自带 IOException 降级）。
+     * 默认值 false：老用户升级上来没有这个字段时，不会误判成「权限被撤销」，
+     * 因为撤销判定要求「从 true 变成 false」，初始 false 不满足这个条件。
+     */
+    private val lastKnownAllGranted: Flow<Boolean> = preferences
+        .map { it[KEY_LAST_KNOWN_ALL_GRANTED] ?: false }
+        .distinctUntilChanged()
+
+    override suspend fun isLastKnownAllGranted(): Boolean = lastKnownAllGranted.first()
+
+    /** 同 [setPermissionAccepted]，忽略 `edit` 回传的快照。 */
+    override suspend fun setLastKnownAllGranted(granted: Boolean) {
+        withContext(Dispatchers.IO) {
+            appContext.dataStore.edit { prefs ->
+                prefs[KEY_LAST_KNOWN_ALL_GRANTED] = granted
+            }
+        }
+    }
     /** 同 [setPermissionAccepted]，忽略 `edit` 回传的快照。 */
     override suspend fun setFirstLaunchDone(done: Boolean) {
         withContext(Dispatchers.IO) {
@@ -99,5 +120,8 @@ class SettingsRepositoryImpl(
         private val KEY_PERMISSION_ACCEPTED = booleanPreferencesKey("permission_accepted")
 
         private val KEY_FIRST_LAUNCH_DONE = booleanPreferencesKey("first_launch_done")
+
+        /** 「上次检查时权限齐全」；只用于识别「从有到无」的撤销动作。 */
+        private val KEY_LAST_KNOWN_ALL_GRANTED = booleanPreferencesKey("last_known_all_granted")
     }
 }
