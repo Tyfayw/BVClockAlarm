@@ -1,0 +1,39 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# 本地配置（含 SDK 路径，不应入库）
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 构建产物
+*.apk
+*.aar
+*.ap_
+*.dex
+*.class
+output.json
+release/
+
+# 签名材料：绝不入库
+*.jks
+*.keystore
+signing.properties
+
+# 日志与临时文件
+*.log
+*.hprof
+.DS_Store
+Thumbs.db
+
+# 本仓库专用的本地构建工具链（Gradle/SDK 就地下载目录，体积大且属于机器私有环境）
+.toolchain/
