@@ -118,12 +118,13 @@ UI 风格参考 MIUI 12/13 的设计语言（大圆角卡片、超大轻量时�
 | 分类 | 选型 |
 | --- | --- |
 | 语言 | Kotlin 1.9.24 |
-| UI | Jetpack Compose（BOM 2024.06.00）+ Material 3 |
+| UI | Jetpack Compose（BOM 2024.06.00 → UI 1.6.8）+ Material 3 |
 | 架构 | 单模块 MVVM，分层 `ui / data / alarm / bilibili / permission / core` |
 | 持久化 | Room 2.6.1（KSP）、DataStore Preferences 1.1.1 |
 | 播放 | Media3 / ExoPlayer 1.3.1 |
 | 网络 | OkHttp 4.12.0 + kotlinx.serialization 1.6.3 |
 | 协程 | kotlinx-coroutines 1.8.1 |
+| Lifecycle | 2.7.0（**必须与 Compose 1.6.x 配对**，见下方说明） |
 | 构建 | AGP 8.4.2、Gradle 8.7、KSP 1.9.24-1.0.20、JDK 17 |
 | 兼容 | minSdk 26（Android 8.0），targetSdk / compileSdk 34（Android 14） |
 
@@ -138,6 +139,8 @@ UI 风格参考 MIUI 12/13 的设计语言（大圆角卡片、超大轻量时�
 | DataStore | 权限同意标记、BV 音频缓存都是小体量键值，不值得为它开第二张 Room 表 |
 | OkHttp + kotlinx.serialization | 接口调用需要自定义 `User-Agent` / `Referer` / 超时 / 重定向控制，裸 OkHttp 最直接；序列化用 kotlinx 避免引入反射 |
 | Navigation Compose | 只有四个页面，用不上更重的方案 |
+
+**Lifecycle 必须锁在 2.7.0，不能升到 2.8.x。** 2.8.0 起 `LocalLifecycleOwner` 从 `androidx.compose.ui.platform` 迁到了 `androidx.lifecycle.compose`，并且由 lifecycle 自己 provide；但那个 provide 依赖 Compose UI 1.7+ 的组合机制。本项目用 BOM 2024.06.00（UI 1.6.8），两者混用时这个 CompositionLocal 没有任何人提供，`collectAsStateWithLifecycle()` 在首次组合读取它时直接抛 `IllegalStateException: CompositionLocal LocalLifecycleOwner not present`，表现为一启动就闪退。要么把 Compose 整体升到 1.7.x（会连带 material3 升级与 API 变化），要么把 lifecycle 保持在 2.7.0——本项目选后者，并在三处源码里用 Compose 自带的 `androidx.compose.ui.platform.LocalLifecycleOwner`。
 
 `coreLibraryDesugaring` 严格来说不是必需的：`java.time` 整个包在 API 26（Android 8.0）已原生提供，本项目用到的 `LocalTime.of` / `LocalDate.plusDays` / `Instant.ofEpochMilli` / `atZone` / `DateTimeFormatter` 都在其中。之所以仍然开启，是作为一层低成本保险——将来若为了兼容更低版本而调低 `minSdk`，或在时间计算里用上 `java.time` 的新增方法（如 `LocalDate.now(Clock)`），不需要再回来改构建脚本。去掉它不会导致当前代码编译失败。
 
@@ -715,7 +718,7 @@ B 站未公开这些接口的稳定性承诺，字段名、结构、错误码都
 - **多 P 视频固定播放第 1 P**，暂不支持选择分 P。
 - 短链 `b23.tv` 通过跟随 `Location` 头展开（最多 5 跳），若 B 站改为返回跳转 HTML 页，该功能会失效。
 - 单次闹钟响过后置为「已响过」，不会自动重新启用。
-- **未在真机/模拟器上验证过**：响铃、BV 解析、锁屏全屏通知、开机恢复四条主链路目前只有代码审查级别的保证。
+- **真机验证情况**：启动与主界面渲染已在真机（Android 14）确认可用——期间修复过一次 `LocalLifecycleOwner not present` 闪退（lifecycle 2.8.x 与 Compose 1.6.8 版本错配，详见「为什么选这些」）。响铃、BV 解析、锁屏全屏通知、开机恢复四条主链路仍只有代码审查级别的保证，未逐项实测。
 
 ---
 

@@ -124,10 +124,15 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
-    implementation("androidx.lifecycle:lifecycle-service:2.8.2")
+    // lifecycle 必须与 Compose UI 版本配对：2.8.x 把 LocalLifecycleOwner 迁到了
+    // androidx.lifecycle.compose 下，并要求 Compose UI 1.7+ 才能 provide 它；
+    // 本项目用 BOM 2024.06.00（UI 1.6.8），若配 2.8.x 会在首次组合时抛
+    // "CompositionLocal LocalLifecycleOwner not present" 直接闪退。
+    // 2.7.0 是与 Compose 1.6.x 官方配对的版本，升级 Compose 前不要单独调高这里。
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.7.0")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
