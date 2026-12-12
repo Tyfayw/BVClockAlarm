@@ -100,7 +100,19 @@ adb shell am start -n com.tyfayw.bvclockalarm/.MainActivity
 ### 预构建产物与签名
 
 仓库根目录外的构建产物为 `app-release-unsigned.apk`（**未签名**，v0.1.0）。
-未签名 APK 无法直接 `adb install`，需要先用自己的密钥签名：
+未签名 APK 无法直接 `adb install`，需要先用自己的密钥签名。
+
+**最省事的做法**：在工作区根目录执行随附的脚本，它会自动生成密钥、签名并校验：
+
+```powershell
+.\sign-apk.ps1
+```
+
+产物为 `BVClockAlarm-0.1.0.apk`，可直接 `adb install -r` 安装。
+脚本默认密码是 `bvclockalarm`（本地自用够用，要发布请改脚本顶部的密码变量）。
+生成的 `.jks` 已在 `.gitignore` 中，不会被提交。
+
+**手动签名**（等价步骤，脚本不可用时使用）：
 
 ```bash
 # 1. 生成密钥（只需一次，妥善保管，丢失将无法覆盖升级）
