@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本文件由 AI 生成，未经人工完整审查 -->
+<!-- App 图标前景：自绘的闹钟轮廓 + 播放三角，不使用任何厂商素材。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 表盘 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,30a22,22 0,1 0,0.001 0z" />
+    <path
+        android:fillColor="#2962FF"
+        android:pathData="M54,34a18,18 0,1 0,0.001 0z" />
+    <!-- 指针 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52.5,42h3v13.2l8.6,5.0l-1.5,2.6l-10.1,-5.9z" />
+    <!-- 底部播放三角，点明「视频音频当铃声」 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,52l10,6l-10,6z" />
+    <!-- 左右闹钟铃铛 -->
+    <path
+        android:fillColor="#2962FF"
+        android:pathData="M30,32l-6,-6l4,-4l6,6z" />
+    <path
+        android:fillColor="#2962FF"
+        android:pathData="M78,32l6,-6l-4,-4l-6,6z" />
+</vector>

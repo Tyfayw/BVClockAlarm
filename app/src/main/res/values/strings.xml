@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本文件由 AI 生成，未经人工完整审查 -->
+<resources>
+    <!-- 基础信息 -->
+    <string name="app_name">哔哩闹钟</string>
+    <string name="app_slogan">用 B 站视频的音频叫醒你</string>
+
+    <!-- 通用 -->
+    <string name="action_confirm">确定</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+    <string name="action_back">返回</string>
+    <string name="action_retry">重试</string>
+    <string name="action_settings">设置</string>
+    <string name="action_about">关于</string>
+    <string name="action_clear">清除</string>
+    <string name="label_loading">加载中…</string>
+    <string name="label_unknown">未知</string>
+    <string name="label_on">开</string>
+    <string name="label_off">关</string>
+
+    <!-- 权限说明页（首启门禁） -->
+    <string name="gate_title">开始使用前，请了解这些权限</string>
+    <string name="gate_subtitle">哔哩闹钟需要以下权限才能保证准时、可靠地叫醒你。我们只在必要时使用，不会上传任何个人数据。</string>
+    <string name="gate_permission_notification_title">通知权限</string>
+    <string name="gate_permission_notification_desc">响铃时在通知栏显示提醒，并在锁屏上弹出全屏闹钟界面；没有它，你可能看不到闹钟正在响。</string>
+    <string name="gate_permission_exact_alarm_title">精确闹钟</string>
+    <string name="gate_permission_exact_alarm_desc">让闹钟在你设定的那一分钟准点响起。如果缺少这项授权，系统可能把闹钟推迟几分钟甚至更久。</string>
+    <string name="gate_permission_battery_title">忽略电池优化</string>
+    <string name="gate_permission_battery_desc">防止系统在深度休眠时把闹钟进程杀掉，保证半夜的闹钟同样能响。</string>
+    <string name="gate_permission_status_granted">已授权</string>
+    <string name="gate_permission_status_missing">待授权</string>
+    <string name="gate_agree">同意并继续</string>
+    <string name="gate_disagree">不同意</string>
+    <string name="gate_toast_declined">未同意权限说明，无法进入应用</string>
+    <string name="gate_toast_notification_denied">未授予通知权限，响铃提醒可能无法显示</string>
+    <string name="gate_warning">未授予权限将无法保证闹钟正常响铃</string>
+    <string name="gate_disagree_toast">未同意权限说明，无法进入应用</string>
+    <string name="gate_revoked_notice">检测到系统权限被撤销，请重新确认</string>
+    <string name="gate_footer_note">点击「同意并继续」后，权限会按需逐项申请，不会一次弹出全部系统授权框。</string>
+
+    <!-- 闹钟列表页 -->
+    <string name="list_title">闹钟</string>
+    <string name="list_next_ring_prefix">距下次响铃</string>
+    <string name="list_empty_title">还没有闹钟</string>
+    <string name="list_empty_desc">点右下角的加号，设置第一个用 B 站视频叫醒你的闹钟</string>
+    <string name="list_add_alarm">添加闹钟</string>
+    <string name="list_alarm_tomorrow">明天</string>
+    <string name="list_alarm_today">今天</string>
+    <string name="list_alarm_days_later">%1$d 天后</string>
+    <string name="list_countdown_less_minute">不到 1 分钟</string>
+    <string name="list_countdown_minutes">%1$d 分钟</string>
+    <string name="list_countdown_hours">%1$d 小时</string>
+    <string name="list_countdown_hours_minutes">%1$d 小时 %2$d 分钟</string>
+    <string name="list_switch_on_desc">已开启</string>
+    <string name="list_switch_off_desc">已关闭</string>
+    <string name="list_delete_title">删除这个闹钟？</string>
+    <string name="list_delete_message">「%1$s」将被永久删除。</string>
+    <string name="list_exact_alarm_hint">未授权「精确闹钟」，响铃可能延迟</string>
+    <string name="list_exact_alarm_action">去授权</string>
+
+    <!-- 重复规则 -->
+    <string name="repeat_none">仅一次</string>
+    <string name="repeat_every_day">每天</string>
+    <string name="repeat_workday">工作日</string>
+    <string name="repeat_weekend">周末</string>
+    <string name="repeat_weekday_mon">周一</string>
+    <string name="repeat_weekday_tue">周二</string>
+    <string name="repeat_weekday_wed">周三</string>
+    <string name="repeat_weekday_thu">周四</string>
+    <string name="repeat_weekday_fri">周五</string>
+    <string name="repeat_weekday_sat">周六</string>
+    <string name="repeat_weekday_sun">周日</string>
+    <string name="repeat_short_mon">一</string>
+    <string name="repeat_short_tue">二</string>
+    <string name="repeat_short_wed">三</string>
+    <string name="repeat_short_thu">四</string>
+    <string name="repeat_short_fri">五</string>
+    <string name="repeat_short_sat">六</string>
+    <string name="repeat_short_sun">日</string>
+
+    <!-- 添加 / 编辑页 -->
+    <string name="edit_title_add">新建闹钟</string>
+    <string name="edit_title_edit">编辑闹钟</string>
+    <string name="edit_section_time">时间</string>
+    <string name="edit_section_ringtone">铃声</string>
+    <string name="edit_section_details">闹钟设置</string>
+    <string name="edit_label_hint">标签</string>
+    <string name="edit_label_placeholder">例如：起床、午休</string>
+    <string name="edit_repeat">重复</string>
+    <string name="edit_snooze">贪睡</string>
+    <string name="edit_snooze_minutes">%1$d 分钟</string>
+    <string name="edit_snooze_off">关闭</string>
+    <string name="edit_vibrate">响铃时振动</string>
+    <string name="edit_volume_ramp">音量渐强</string>
+    <string name="edit_volume_ramp_desc">由轻到响，约 20 秒渐强</string>
+    <string name="edit_bv_label">B 站视频 BV 号</string>
+    <string name="edit_bv_placeholder">BV1xx411c7mD 或粘贴分享链接</string>
+    <string name="edit_bv_help">支持直接粘贴分享链接，会自动提取 BV 号。留空则使用系统默认铃声。</string>
+    <string name="edit_bv_verify">校验</string>
+    <string name="edit_bv_verifying">正在校验BV号…</string>
+    <string name="edit_bv_valid">已识别：%1$s</string>
+    <string name="edit_bv_short_link_expanding">正在展开短链接…</string>
+    <string name="edit_bv_clear">改用系统铃声</string>
+    <string name="edit_bv_empty_error">请输入 BV 号或分享链接</string>
+    <string name="edit_bv_invalid_format_error">没有找到有效的 BV 号，请检查输入</string>
+    <string name="edit_system_ringtone">系统默认铃声</string>
+    <string name="edit_time_wheel_hour">时</string>
+    <string name="edit_time_wheel_minute">分</string>
+    <string name="edit_save_success">闹钟已保存</string>
+    <string name="edit_save_failed">保存失败：%1$s</string>
+    <string name="edit_need_bv_or_system">未填写 BV 号，将使用系统默认铃声</string>
+    <string name="edit_delete_confirm_message">删除后无法恢复</string>
+    <string name="edit_snooze_sheet_title">贪睡时长</string>
+    <string name="edit_repeat_sheet_title">重复</string>
+    <string name="edit_delete_alarm">删除闹钟</string>
+
+    <!-- 响铃页 -->
+    <string name="ring_title">闹钟响了</string>
+    <string name="ring_snooze">贪睡</string>
+    <string name="ring_snooze_with_minutes">贪睡 %1$d 分钟</string>
+    <string name="ring_dismiss">关闭</string>
+    <string name="ring_fallback_notice">B 站音频解析失败，已改用系统铃声</string>
+    <string name="ring_fallback_no_network">当前没有网络，已改用系统铃声</string>
+    <string name="ring_loading_audio">正在准备 B 站音频…</string>
+    <string name="ring_channel_name">闹钟响铃</string>
+    <string name="ring_channel_desc">闹钟响铃时的全屏提醒</string>
+    <string name="ring_notification_title">闹钟响了</string>
+    <string name="ring_notification_text">点击进入闹钟界面</string>
+    <string name="ring_full_screen_permission_missing">未获得全屏通知权限，请在系统设置中允许后重试</string>
+
+    <!-- 设置页 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_section_permission">权限</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_exact_alarm">精确闹钟</string>
+    <string name="settings_exact_alarm_desc">允许应用在准确时间触发闹钟</string>
+    <string name="settings_notification">通知权限</string>
+    <string name="settings_notification_desc">响铃时显示提醒</string>
+    <string name="settings_battery_optimization">忽略电池优化</string>
+    <string name="settings_battery_optimization_desc">避免闹钟在休眠时被系统杀掉</string>
+    <string name="settings_full_screen_intent">全屏通知权限</string>
+    <string name="settings_full_screen_intent_desc">锁屏时直接弹出闹钟界面（Android 14+）</string>
+    <string name="settings_about_entry">关于哔哩闹钟</string>
+    <string name="settings_about_entry_desc">版本、开源地址与已知风险</string>
+    <string name="settings_ringtone_ramp_default">新闹钟默认音量渐强</string>
+    <string name="settings_status_granted">已授权</string>
+    <string name="settings_status_missing">未授权</string>
+    <string name="settings_status_unsupported">当前系统版本无需该项</string>
+
+    <!-- 关于页 -->
+    <string name="about_title">关于</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_description">哔哩闹钟是一个开源的 Android 闹钟应用，支持直接用 B 站视频的 BV 号作为铃声。响铃时通过公开接口解析音频流并在线播放，不整段下载视频。</string>
+    <string name="about_section_features">功能简介</string>
+    <string name="about_feature_bv">BV 号铃声：填写 BV 号或粘贴分享链接即可</string>
+    <string name="about_feature_repeat">灵活重复：单次、每天、工作日、周末或自定义</string>
+    <string name="about_feature_snooze">贪睡与音量渐强，可用贪睡时长随你设置</string>
+    <string name="about_feature_fallback">解析失败自动降级为系统铃声并提示</string>
+    <string name="about_section_open_source">开源信息</string>
+    <string name="about_open_source_address">开源地址</string>
+    <string name="about_open_source_license">开源协议</string>
+    <string name="about_license_name">MIT License</string>
+    <string name="about_license_desc">可自由使用、修改与分发，请保留原始版权声明</string>
+    <string name="about_section_ai">AI 生成声明</string>
+    <string name="about_ai_statement">本项目由 AI 辅助生成，代码未经人工完整审查</string>
+    <string name="about_ai_footer">本项目由 AI 辅助生成</string>
+    <string name="about_ai_detail">本应用由大语言模型（DeepSeek）辅助生成于 2026-12-12，代码未经人工完整审查，使用前请自行审阅。</string>
+    <string name="about_section_risk">已知问题与风险</string>
+    <string name="about_risk_expand">展开查看</string>
+    <string name="about_risk_collapse">收起</string>
+    <string name="about_risk_api">B 站接口可能随时变动或触发风控（需要签名参数、限制访问频率），导致铃声解析失败。</string>
+    <string name="about_risk_login">部分清晰度需要登录 Cookie 才能获取，本应用仅请求免登录的音频流。</string>
+    <string name="about_risk_network">铃声在线流式播放，断网或网速过慢时会降级为系统铃声。</string>
+    <string name="about_risk_rom">国产 ROM 的后台限制可能影响闹钟准时性，请手动允许自启动与后台运行。</string>
+    <string name="about_risk_policy">Google Play 对「精确闹钟」权限有政策限制，上架前需评估。</string>
+    <string name="about_ui_credit">UI 风格参考 MIUI，未使用任何小米官方素材或商标。</string>
+    <string name="about_open_link_failed">无法打开链接，请手动访问</string>
+
+    <!-- 错误与提示文案（网络层友好提示） -->
+    <string name="error_no_network">网络连接失败，请检查网络后重试</string>
+    <string name="error_timeout">请求超时，请稍后重试</string>
+    <string name="error_server">服务器开小差了（%1$d），请稍后重试</string>
+    <string name="error_parse">数据解析失败，接口可能已变动</string>
+    <string name="error_video_not_found">视频不存在或已被删除，请检查 BV 号</string>
+    <string name="error_video_restricted">该视频有访问限制（地区/付费/仅限登录），无法播放</string>
+    <string name="error_audio_unavailable">未获取到可用的音频流，可能需要在网页端登录后播放一次</string>
+    <string name="error_rate_limited">请求过于频繁被限制，请稍后再试</string>
+    <string name="error_unknown">未知错误：%1$s</string>
+    <string name="error_short_link_failed">短链接展开失败，请改用完整的 BV 号</string>
+    <string name="error_bv_not_found">视频不存在或已被删除</string>
+    <string name="error_bv_forbidden">该视频无权访问（可能为私密或已下架）</string>
+    <string name="error_bv_risk_control">B 站接口触发了风控限制，请稍后再试</string>
+    <string name="error_bv_need_login">该内容需要登录后才能访问</string>
+</resources>

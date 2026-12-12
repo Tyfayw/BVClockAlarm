@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本文件由 AI 生成，未经人工完整审查 -->
+<full-backup-content>
+    <!-- 闹钟数据与设置随备份迁移，音频缓存无需备份 -->
+    <include domain="database" path="bv_clock_alarm.db" />
+    <include domain="sharedpref" path="." />
+    <exclude domain="file" path="bv_audio_cache.json" />
+</full-backup-content>

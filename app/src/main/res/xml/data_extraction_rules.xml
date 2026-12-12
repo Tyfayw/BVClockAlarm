@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本文件由 AI 生成，未经人工完整审查 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="bv_clock_alarm.db" />
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="bv_audio_cache.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="bv_clock_alarm.db" />
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="bv_audio_cache.json" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本文件由 AI 生成，未经人工完整审查 -->
+<resources>
+    <!-- 仅用于窗口底色与启动瞬间，正文配色全部在 Compose 主题中管理 -->
+    <color name="window_background">#FFF5F5F7</color>
+    <color name="window_background_dark">#FF101014</color>
+    <color name="ic_launcher_background">#FF2962FF</color>
+</resources>
