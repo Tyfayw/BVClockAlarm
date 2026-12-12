@@ -97,6 +97,37 @@ adb shell am start -n com.tyfayw.bvclockalarm/.MainActivity
 > **必须授予「精确闹钟」权限**，否则 Android 12+ 上会降级为非精确闹钟（可能延迟数分钟）。
 > **建议把 App 加入电池优化白名单**，否则国产 ROM 的省电策略可能直接杀掉响铃服务。
 
+### 预构建产物与签名
+
+仓库根目录外的构建产物为 `app-release-unsigned.apk`（**未签名**，v0.1.0）。
+未签名 APK 无法直接 `adb install`，需要先用自己的密钥签名：
+
+```bash
+# 1. 生成密钥（只需一次，妥善保管，丢失将无法覆盖升级）
+keytool -genkeypair -v -keystore bvclockalarm.jks \
+  -alias bvclockalarm -keyalg RSA -keysize 2048 -validity 10000
+
+# 2. 对齐并签名
+zipalign -v -p 4 app-release-unsigned.apk app-release-aligned.apk
+apksigner sign --ks bvclockalarm.jks --out app-release-signed.apk app-release-aligned.apk
+
+# 3. 校验签名
+apksigner verify --print-certs app-release-signed.apk
+```
+
+`zipalign` / `apksigner` 位于 `$ANDROID_HOME/build-tools/<version>/`。
+
+若希望在 Gradle 构建时直接产出已签名 APK，设置四个环境变量即可，
+构建脚本会自动启用 release 签名（未设置时保持产出未签名包）：
+
+```bash
+export BVCLOCKALARM_KEYSTORE=/path/to/bvclockalarm.jks
+export BVCLOCKALARM_KEYSTORE_PASSWORD=***
+export BVCLOCKALARM_KEY_ALIAS=bvclockalarm
+export BVCLOCKALARM_KEY_PASSWORD=***
+./gradlew assembleRelease
+```
+
 ### 单元测试
 
 ```bash
