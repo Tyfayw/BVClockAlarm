@@ -3,22 +3,13 @@
 <resources>
     <!-- 基础信息 -->
     <string name="app_name">哔哩闹钟</string>
-    <string name="app_slogan">用 B 站视频的音频叫醒你</string>
 
     <!-- 通用 -->
-    <string name="action_confirm">确定</string>
     <string name="action_cancel">取消</string>
     <string name="action_save">保存</string>
     <string name="action_delete">删除</string>
     <string name="action_back">返回</string>
-    <string name="action_retry">重试</string>
     <string name="action_settings">设置</string>
-    <string name="action_about">关于</string>
-    <string name="action_clear">清除</string>
-    <string name="label_loading">加载中…</string>
-    <string name="label_unknown">未知</string>
-    <string name="label_on">开</string>
-    <string name="label_off">关</string>
 
     <!-- 权限说明页（首启门禁） -->
     <string name="gate_title">开始使用前，请了解这些权限</string>
@@ -36,8 +27,6 @@
     <string name="gate_toast_declined">未同意权限说明，无法进入应用</string>
     <string name="gate_toast_notification_denied">未授予通知权限，响铃提醒可能无法显示</string>
     <string name="gate_warning">未授予权限将无法保证闹钟正常响铃</string>
-    <string name="gate_disagree_toast">未同意权限说明，无法进入应用</string>
-    <string name="gate_revoked_notice">检测到系统权限被撤销，请重新确认</string>
     <string name="gate_footer_note">点击「同意并继续」后，权限会按需逐项申请，不会一次弹出全部系统授权框。</string>
 
     <!-- 闹钟列表页 -->
@@ -53,8 +42,6 @@
     <string name="list_countdown_minutes">%1$d 分钟</string>
     <string name="list_countdown_hours">%1$d 小时</string>
     <string name="list_countdown_hours_minutes">%1$d 小时 %2$d 分钟</string>
-    <string name="list_switch_on_desc">已开启</string>
-    <string name="list_switch_off_desc">已关闭</string>
     <string name="list_delete_title">删除这个闹钟？</string>
     <string name="list_delete_message">「%1$s」将被永久删除。</string>
     <string name="list_exact_alarm_hint">未授权「精确闹钟」，响铃可能延迟</string>
@@ -106,10 +93,8 @@
     <string name="edit_bv_clear">改用系统铃声</string>
     <string name="edit_bv_empty_error">请输入 BV 号或分享链接</string>
     <string name="edit_bv_invalid_format_error">没有找到有效的 BV 号，请检查输入</string>
-    <string name="edit_system_ringtone">系统默认铃声</string>
     <string name="edit_time_wheel_hour">时</string>
     <string name="edit_time_wheel_minute">分</string>
-    <string name="edit_save_success">闹钟已保存</string>
     <string name="edit_save_failed">保存失败：%1$s</string>
     <string name="edit_load_failed">读取原闹钟失败，已按新建处理</string>
     <string name="edit_need_bv_or_system">未填写 BV 号，将使用系统默认铃声</string>
@@ -130,7 +115,6 @@
     <string name="ring_channel_desc">闹钟响铃时的全屏提醒</string>
     <string name="ring_notification_title">闹钟响了</string>
     <string name="ring_notification_text">点击进入闹钟界面</string>
-    <string name="ring_full_screen_permission_missing">未获得全屏通知权限，请在系统设置中允许后重试</string>
 
     <!-- 设置页 -->
     <string name="settings_title">设置</string>
@@ -146,7 +130,6 @@
     <string name="settings_full_screen_intent_desc">锁屏时直接弹出闹钟界面（Android 14+）</string>
     <string name="settings_about_entry">关于哔哩闹钟</string>
     <string name="settings_about_entry_desc">版本、开源地址与已知风险</string>
-    <string name="settings_ringtone_ramp_default">新闹钟默认音量渐强</string>
     <string name="settings_status_granted">已授权</string>
     <string name="settings_status_missing">未授权</string>
     <string name="settings_status_unsupported">当前系统版本无需该项</string>
@@ -186,9 +169,7 @@
     <string name="error_server">服务器开小差了（%1$d），请稍后重试</string>
     <string name="error_parse">数据解析失败，接口可能已变动</string>
     <string name="error_video_not_found">视频不存在或已被删除，请检查 BV 号</string>
-    <string name="error_video_restricted">该视频有访问限制（地区/付费/仅限登录），无法播放</string>
     <string name="error_audio_unavailable">未获取到可用的音频流，可能需要在网页端登录后播放一次</string>
-    <string name="error_rate_limited">请求过于频繁被限制，请稍后再试</string>
     <string name="error_unknown">未知错误：%1$s</string>
     <string name="error_short_link_failed">短链接展开失败，请改用完整的 BV 号</string>
     <string name="error_bv_not_found">视频不存在或已被删除</string>
