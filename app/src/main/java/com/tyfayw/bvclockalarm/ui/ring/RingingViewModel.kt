@@ -3,6 +3,7 @@
 package com.tyfayw.bvclockalarm.ui.ring
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tyfayw.bvclockalarm.alarm.RingingCommands
@@ -14,6 +15,7 @@ import com.tyfayw.bvclockalarm.core.ViewModelFactory
 import com.tyfayw.bvclockalarm.data.AlarmRepository
 import com.tyfayw.bvclockalarm.data.db.AlarmEntity
 import java.util.Calendar
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -66,7 +68,16 @@ class RingingViewModel(
 
     init {
         viewModelScope.launch {
-            fallbackAlarm.value = repository.getById(alarmId)
+            // 读库失败（库损坏/被删）时保持 null：buildState 会走到「用当前时间兜底」的
+            // 分支，页面仍在，用户仍能从通知栏关掉铃声，比抛异常崩掉合理。
+            fallbackAlarm.value = try {
+                repository.getById(alarmId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                Log.w(TAG, "读取兜底闹钟失败 id=$alarmId", throwable)
+                null
+            }
         }
     }
 
@@ -132,6 +143,8 @@ class RingingViewModel(
     }
 
     companion object {
+
+        private const val TAG = "RingingViewModel"
 
         /** 页面不可见后延迟多久停止收集，短暂的配置变更不算真正的离开。 */
         private const val SUBSCRIPTION_STOP_MILLIS = 5_000L

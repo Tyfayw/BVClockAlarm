@@ -2,6 +2,7 @@
 
 package com.tyfayw.bvclockalarm.ui.edit
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tyfayw.bvclockalarm.alarm.AlarmScheduler
@@ -224,55 +225,37 @@ class AlarmEditViewModel(
         val state = _uiState.value
         if (!state.isEditing) return
         viewModelScope.launch {
-            repository.deleteById(state.alarmId)
-            scheduler.cancel(state.alarmId)
+            // 删除失败必须留在编辑页：提前 onSaved() 会让用户以为删掉了，
+            // 实际记录还在，回列表后又冒出来 —— 比报错更让人困惑。
+            try {
+                repository.deleteById(state.alarmId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        saveError = String.format(
+                            messages.saveFailed,
+                            throwable.message ?: throwable.javaClass.simpleName,
+                        ),
+                    )
+                }
+                return@launch
+            }
+            // 库里已经删了，撤销排期失败只影响「幽灵闹钟」，记录日志即可，
+            // 不能因此把用户挡在编辑页 —— 他们已经无法再对这个 id 做任何操作。
+            try {
+                scheduler.cancel(state.alarmId)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                Log.w(TAG, "撤销已删除闹钟的排期失败 id=${state.alarmId}", throwable)
+            }
             onSaved()
         }
     }
 
-    /** 把状态转成实体：既用于保存，也用于预览下一次触发时刻。 */
-    private fun AlarmEditUiState.toDraftEntity() = AlarmEntity(
-        id = alarmId,
-        hour = hour,
-        minute = minute,
-        label = label.trim(),
-        repeatDays = repeatDays,
-        enabled = enabled,
-        bvId = bvId,
-        videoTitle = videoTitle,
-        snoozeMinutes = snoozeMinutes,
-        vibrate = vibrate,
-        volumeRamp = volumeRamp,
-        createdAt = createdAt,
-        // 编辑保存 = 重新起一轮：清掉「已响过」标记。
-        // 单次闹钟响过一轮后 firedOnce 留在库里为 true，AlarmTimeCalculator.nextTriggerAt()
-        // 对它直接返回 null，AlarmSchedulerImpl 拿到 null 只做 cancel 就退出。
-        // 若这里原样写回 true，用户改完时间/标签甚至改成重复后，界面上一切正常却永远不会再响。
-        // 进编辑页时（fromEntity）保持读入，只有「保存」这个动作才视为重新起一轮。
-        firedOnce = false,
-    )
-
-    /** 用数据库实体覆盖编辑态。 */
-    private fun AlarmEditUiState.fromEntity(entity: AlarmEntity) = copy(
-        alarmId = entity.id,
-        hour = entity.hour,
-        minute = entity.minute,
-        label = entity.label,
-        repeatDays = entity.repeatDays,
-        snoozeMinutes = entity.snoozeMinutes,
-        vibrate = entity.vibrate,
-        volumeRamp = entity.volumeRamp,
-        bvId = entity.bvId,
-        videoTitle = entity.videoTitle,
-        bvInput = entity.bvId.orEmpty(),
-        bvCheck = if (entity.bvId != null && entity.videoTitle != null) {
-            BvCheckState.Valid(entity.bvId, entity.videoTitle)
-        } else {
-            BvCheckState.Idle
-        },
-        enabled = entity.enabled,
-        createdAt = entity.createdAt,
-        firedOnce = entity.firedOnce,
-        isLoading = false,
-    )
+    private companion object {
+        const val TAG = "AlarmEditViewModel"
+    }
 }

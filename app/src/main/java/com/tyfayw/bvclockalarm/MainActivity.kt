@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.tyfayw.bvclockalarm.alarm.AlarmIntentArgs
+import com.tyfayw.bvclockalarm.alarm.RingingSessionHolder
 import com.tyfayw.bvclockalarm.core.AppContainer
 import com.tyfayw.bvclockalarm.core.GateState
 import com.tyfayw.bvclockalarm.data.db.AlarmEntity
@@ -55,6 +56,11 @@ class MainActivity : ComponentActivity() {
      * 由 [com.tyfayw.bvclockalarm.alarm.RingingService] 的全屏通知 / 通知栏点击经
      * `Intent` extra 传入。渲染交给 [AppRoot] → [MainNavigationHost] 消费，
      * 消费后在此清空，避免配置变更重组时重复导航。
+     *
+     * 注意：这个字段只活在内存里，而 `handleAlarmIntent` 会把 extra 从 Intent 上摘掉
+     * （防重复导航）。两者叠加的后果是：响铃中旋转屏幕 → Activity 重建 → extra 已没了、
+     * 字段又是初值 null → 响铃覆盖层消失，但前台服务还在放声音，用户无处可关。
+     * 因此重建时必须回落到 [RingingSessionHolder]，见 [restoreRingingSession]。
      */
     private var pendingRingingAlarmId by mutableStateOf<Long?>(null)
 
@@ -85,6 +91,8 @@ class MainActivity : ComponentActivity() {
 
         // 冷启动场景：全屏通知点进来时 intent 只在 onCreate 里能拿到
         handleAlarmIntent(intent)
+        // 配置变更（旋转/深色模式切换）重建时 intent 已被消费，靠会话把响铃页接回来
+        restoreRingingSession()
 
         setContent {
             BvClockAlarmTheme {
@@ -163,6 +171,19 @@ class MainActivity : ComponentActivity() {
         pendingRingingAlarmId = alarmId
         // 消费掉 extra，避免 Activity 因配置变更重建时再次触发导航
         intent.removeExtra(AlarmIntentArgs.EXTRA_ALARM_ID)
+    }
+
+    /**
+     * 配置变更重建后把响铃覆盖层接回来。
+     *
+     * 只在上面的 Intent 解析**没拿到**闹钟时才看会话：有 Intent 说明是用户主动点进来的
+     * 一次新响铃，以 Intent 为准更可靠；没有 Intent 而进程里仍有活跃会话，
+     * 说明是旋转/深浅色切换导致的重建，此时若不补，界面就与正在播放的铃声脱节。
+     */
+    private fun restoreRingingSession() {
+        if (pendingRingingAlarmId != null) return
+        val active = RingingSessionHolder.state.value ?: return
+        pendingRingingAlarmId = active.alarmId
     }
 
     /**

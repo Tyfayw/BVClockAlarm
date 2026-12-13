@@ -36,7 +36,7 @@ sealed interface BvCheckState {
  * @property enabled / createdAt / firedOnce 从原记录带过来，编辑时不改变开关状态
  * @property isLoading 首次读取数据库是否完成
  * @property isSaving 保存中，用于禁用重复提交
- * @property saveError 保存失败文案，展示后需 `AlarmEditViewModel.consumeSaveError` 清除
+ * @property saveError 保存/删除失败文案；下一次保存时自动清空，用户无需手动关闭
  */
 @Immutable
 data class AlarmEditUiState(

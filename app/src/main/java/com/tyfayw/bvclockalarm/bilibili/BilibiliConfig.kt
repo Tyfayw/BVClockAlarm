@@ -101,9 +101,8 @@ object BilibiliConfig {
         // 旧写法漏了 -352，会掉到 else 分支把接口原文（多为英文/乱码）抛给用户。
         -412, -352 -> context.getString(R.string.error_bv_risk_control)
         -101 -> context.getString(R.string.error_bv_need_login)
-        // error_unknown 带 %1$s 占位符，必须传参。旧写法在无 message 的未知码上
-        // 会把「未知错误：%1$s」原样展示给用户。
-        0 -> context.getString(R.string.error_unknown, code.toString())
+        // 没有 code == 0 的分支：该方法只在业务码非 0（即失败）时被调用，
+        // 成功码进来本身就是调用方的编程错误，落到 else 用 error_unknown 兜底即可。
         else -> fallbackMessage?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.error_unknown, code.toString())
     }

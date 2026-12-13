@@ -38,14 +38,14 @@ class AlarmReceiver : BroadcastReceiver() {
             Log.w(TAG, "忽略非响铃 action=$action")
             return
         }
-        val alarmId = intent
-            ?.getLongExtra(AlarmIntentArgs.EXTRA_ALARM_ID, AlarmEntity.ID_UNSET)
-            ?: AlarmEntity.ID_UNSET
+        // 上面的 action 校验已经隐含 intent 非空（action 取自 intent?.action 且等于非空常量），
+        // 编译器据此完成智能转换，此处无需再写安全调用
+        val alarmId = intent.getLongExtra(AlarmIntentArgs.EXTRA_ALARM_ID, AlarmEntity.ID_UNSET)
         if (alarmId == AlarmEntity.ID_UNSET) {
             Log.e(TAG, "响铃广播缺少合法 alarmId，已丢弃")
             return
         }
-        val isSnooze = intent?.getBooleanExtra(AlarmIntentArgs.EXTRA_IS_SNOOZE, false) ?: false
+        val isSnooze = intent.getBooleanExtra(AlarmIntentArgs.EXTRA_IS_SNOOZE, false)
 
         // goAsync 让 onReceive 立刻返回，数据库读取放到后台协程；finish() 必须在 finally 里
         val pendingResult = goAsync()

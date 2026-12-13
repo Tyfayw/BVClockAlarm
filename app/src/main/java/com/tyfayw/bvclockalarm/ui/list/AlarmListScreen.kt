@@ -2,6 +2,7 @@
 
 package com.tyfayw.bvclockalarm.ui.list
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +54,16 @@ fun AlarmListScreen(
 
     // 待删除的闹钟；非空时弹出确认框。纯界面状态，不进 ViewModel。
     var pendingDelete by remember { mutableStateOf<AlarmEntity?>(null) }
+
+    // 开关/删除失败提示：用 Toast 而不是 Snackbar，因为这类操作发生在列表滚动中，
+    // Snackbar 需要 Scaffold 承载且会被下一次滚动顶走，Toast 更不打断操作。
+    val operationError by viewModel.operationError.collectAsStateWithLifecycle()
+    LaunchedEffect(operationError) {
+        val message = operationError ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        // 提示展示后立刻清空，否则切到别的页面再回来会重放同一条
+        viewModel.consumeOperationError()
+    }
 
     Scaffold(
         containerColor = colors.pageBackground,

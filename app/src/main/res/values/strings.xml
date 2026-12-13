@@ -195,4 +195,7 @@
     <string name="error_bv_forbidden">该视频无权访问（可能为私密或已下架）</string>
     <string name="error_bv_risk_control">B 站接口触发了风控限制，请稍后再试</string>
     <string name="error_bv_need_login">该内容需要登录后才能访问</string>
+
+    <!-- 通用操作失败：%1$s 为异常摘要，避免为每个动作各写一条几乎相同的文案 -->
+    <string name="common_operation_failed">操作失败，请稍后重试（%1$s）</string>
 </resources>
