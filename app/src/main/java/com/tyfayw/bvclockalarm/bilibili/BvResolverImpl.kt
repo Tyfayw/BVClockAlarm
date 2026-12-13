@@ -98,7 +98,7 @@ class BvResolverImpl(
                     userMessage = BiliMessages.shortLinkFailed(),
                 )
 
-            when (val followed = apiClient.resolveRedirectLocation(shortLink)) {
+            when (val followed = apiClient.redirectFollower.follow(shortLink)) {
                 is ApiResult.Error -> followed
                 is ApiResult.Success -> extractFromFinalUrl(followed.data)
             }

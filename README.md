@@ -182,7 +182,11 @@ BVClockAlarm/
 
 ### 各包职责
 
-主源码共 82 个 Kotlin 文件。单文件行数上限约定 300 行，超限即按职责拆分；当前有 3 个文件超限（`alarm/AlarmAudioPlayer.kt` 416 行、`alarm/RingingService.kt` 407 行、`bilibili/BilibiliApiClient.kt` 333 行），都是各自链路的核心，进一步拆分会让跨文件状态传递成本高于收益。
+主源码共 91 个 Kotlin 文件，**全部在 300 行以内**（当前最大 294 行）。之前超限的三个文件已按职责拆分：
+
+- `alarm/AlarmAudioPlayer.kt` 曾达 416 行 → 系统铃声的播放与降级拆到 `alarm/FallbackRingtonePlayer.kt`
+- `alarm/RingingService.kt` 曾达 407 行 → 通知构造拆到 `alarm/RingingNotificationBuilder.kt`，BV 音频解析拆到 `alarm/BvRingtoneLoader.kt`
+- `bilibili/BilibiliApiClient.kt` 曾达 333 行 → 短链跟随拆到 `bilibili/BilibiliRedirectFollower.kt`，`JsonObject` 安全取值拆到 `bilibili/JsonExt.kt`
 
 | 包 | 职责 |
 | --- | --- |
@@ -192,7 +196,7 @@ BVClockAlarm/
 | `data/repository/` | `AlarmRepositoryImpl`、`SettingsRepositoryImpl` |
 | `data/`（接口） | `AlarmRepository`、`SettingsRepository` 契约 |
 | `alarm/` | 调度器、`AlarmReceiver`、`BootReceiver`、`RingingService`、`AlarmAudioPlayer`、通知渠道、唤醒锁、振动、响铃会话与命令 |
-| `bilibili/` | `BilibiliConfig`、`BilibiliApiClient`、DTO、响应映射、`BvResolver`、音频缓存 |
+| `bilibili/` | `BilibiliConfig`、`BilibiliApiClient`、`BilibiliRedirectFollower`、`JsonExt`、DTO、响应映射、`BvResolver`、音频缓存 |
 | `permission/` | `PermissionChecker` 接口与实现 |
 | `ui/`（根） | `AppRoot`（门禁分流）、`MainNavigationHost` |
 | `ui/theme/` | 颜色、尺寸、排版、主题 |
@@ -601,7 +605,7 @@ app/src/main/java/com/tyfayw/bvclockalarm/bilibili/BilibiliConfig.kt
 | `RETRY_DEADLINE_MILLIS` | 15 000 | 重试总时限 |
 | `messageForCode(code)` | — | B 站业务码 → 中文错误文案 |
 
-另有四个常量按领域就近放置，不在 `BilibiliConfig` 里：`EXPIRE_SAFETY_MILLIS`（2 分钟）与 `FALLBACK_TTL_MILLIS`（2 小时）在 `bilibili/BilibiliModels.kt` 的 `BvAudioSource` 伴生对象，`MAX_REDIRECT_HOPS`（5 跳）在 `bilibili/BilibiliApiClient.kt`，`RING_RESOLVE_BUDGET_MILLIS`（10 秒）在 `alarm/RingingService.kt`。
+另有四个常量按领域就近放置，不在 `BilibiliConfig` 里：`EXPIRE_SAFETY_MILLIS`（2 分钟）与 `FALLBACK_TTL_MILLIS`（2 小时）在 `bilibili/BilibiliModels.kt` 的 `BvAudioSource` 伴生对象，`MAX_REDIRECT_HOPS`（5 跳）在 `bilibili/BilibiliRedirectFollower.kt`，`RING_RESOLVE_BUDGET_MILLIS`（10 秒）在 `alarm/RingingService.kt`。
 
 **注意**：`playurl` 请求必须带 `fnval` 参数（默认 `4048`）。不传 `fnval` 时接口会退回老的 `durl` 格式，`dash.audio` 直接缺失，表现为「音频不可用」。
 

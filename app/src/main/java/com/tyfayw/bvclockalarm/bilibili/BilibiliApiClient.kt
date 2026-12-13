@@ -12,13 +12,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
@@ -54,12 +52,14 @@ class BilibiliApiClient(
         isLenient = true
     }
 
-    /** 关闭自动重定向的副本，只用于短链展开。 */
-    private val noRedirectClient: OkHttpClient by lazy {
-        client.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
+    /**
+     * 短链展开器，与接口调用共用同一个 OkHttpClient（连接池、超时一致）。
+     *
+     * 惰性初始化：只有用户粘贴 b23.tv 短链时才需要它，
+     * 纯 BV 号输入的自增流程不应该为它创建任何对象。
+     */
+    internal val redirectFollower: BilibiliRedirectFollower by lazy {
+        BilibiliRedirectFollower(client)
     }
 
     /**
@@ -128,73 +128,6 @@ class BilibiliApiClient(
             userMessage = BiliMessages.unknown("retry exhausted"),
         )
     }
-
-    /**
-     * 手动跟随重定向，拿到短链的最终落点。
-     *
-     * 为什么不用 OkHttp 的自动重定向：b23.tv 会 302 到 `bilibili.com/video/BVxxx`，
-     * 但中间可能夹跳转页；手动跟随可以限制最大跳数并只取 Location，不下载页面正文。
-     *
-     * @return 最终 URL；失败时统一为 error_short_link_failed 文案
-     */
-    suspend fun resolveRedirectLocation(url: String): ApiResult<String> =
-        withContext(Dispatchers.IO) {
-            var current: HttpUrl = url.toHttpUrlOrNull()
-                ?: return@withContext ApiResult.Error(
-                    code = ErrorCode.INVALID_INPUT,
-                    userMessage = BiliMessages.shortLinkFailed(),
-                )
-
-            // 限深：短链正常 1~2 跳，超过即视为异常，同时防止死循环
-            repeat(MAX_REDIRECT_HOPS) {
-                val request = Request.Builder()
-                    .url(current)
-                    .get()
-                    .apply {
-                        BilibiliConfig.commonHeaders(null).forEach { (name, value) ->
-                            header(name, value)
-                        }
-                    }
-                    .build()
-
-                val location = try {
-                    noRedirectClient.newCall(request).execute().use { response: Response ->
-                        response.header("Location")
-                    }
-                } catch (timeout: InterruptedIOException) {
-                    // callTimeout 到点抛的是 InterruptedIOException（OkHttp 的 "timeout"），
-                    // 不是 SocketTimeoutException；只捕后者会把超时误报成「网络不可用」。
-                    Log.w(TAG, "短链跟随超时: $current", timeout)
-                    return@withContext ApiResult.Error(
-                        code = ErrorCode.TIMEOUT,
-                        userMessage = BiliMessages.shortLinkFailed(),
-                        cause = timeout,
-                    )
-                } catch (io: IOException) {
-                    Log.w(TAG, "短链跟随失败: $current", io)
-                    return@withContext ApiResult.Error(
-                        code = ErrorCode.NO_NETWORK,
-                        userMessage = BiliMessages.shortLinkFailed(),
-                        cause = io,
-                    )
-                }
-
-                // 没有 Location 时说明已到落点：当前地址就是最终页
-                // 注意 Location 允许是**相对路径**（如 `/video/BV1xx411c7mD`），
-                // 旧写法直接 toHttpUrlOrNull() 会得到 null，于是把仍然是 b23.tv 的短链当成落点返回，
-                // 上层从中提取不到 BV 号，报「短链展开失败」。用当前地址做基准解析，两种形态都能处理。
-                if (location.isNullOrBlank()) {
-                    return@withContext ApiResult.Success(current.toString())
-                }
-                val next = current.resolve(location)
-                if (next == null) {
-                    return@withContext ApiResult.Success(current.toString())
-                }
-                current = next
-            }
-            // 跳数用完：把最后地址交回，由调用方从中提取 BV 号
-            ApiResult.Success(current.toString())
-        }
 
     // ------------------------------------------------------------------
     // 内部实现
@@ -312,22 +245,3 @@ class BilibiliApiClient(
         }
     }
 }
-
-// ----------------------------------------------------------------------
-// JsonObject 安全取值：接口字段可能缺失或类型不符（数字/字符串混用）。
-// ----------------------------------------------------------------------
-
-/** 读取字符串字段；缺失、null 或非字符串时返回 null。 */
-internal fun JsonObject.stringOrNull(key: String): String? =
-    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-/** 读取整数字段，兼容字符串形式的数字。 */
-internal fun JsonObject.intOrNull(key: String): Int? =
-    (this[key] as? JsonPrimitive)?.content?.trim()?.toIntOrNull()
-
-/** 读取长整数字段，兼容字符串形式。 */
-internal fun JsonObject.longOrNull(key: String): Long? =
-    (this[key] as? JsonPrimitive)?.content?.trim()?.toLongOrNull()
-
-/** 读取嵌套对象；非对象时返回 null。 */
-internal fun JsonObject.objectOrNull(key: String): JsonObject? = this[key] as? JsonObject
