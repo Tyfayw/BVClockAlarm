@@ -4,7 +4,6 @@ package com.tyfayw.bvclockalarm.permission
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -14,7 +13,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.core.content.ContextCompat
 
 /**
@@ -68,23 +66,9 @@ class PermissionCheckerImpl : PermissionChecker {
         }
     }
 
-    override fun canUseFullScreenIntent(context: Context): Boolean {
-        // Android 14 起全屏通知需要单独授权；14 以下不限制
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (notificationManager == null) {
-            Log.e(TAG, "无法获取 NotificationManager，按「可用」处理")
-            return true
-        }
-        return try {
-            notificationManager.canUseFullScreenIntent()
-        } catch (e: Exception) {
-            // 读不到就当作可用：真缺权限时系统会自动把全屏通知降级成横幅，不会崩溃
-            Log.w(TAG, "读取全屏通知权限失败，按「可用」处理", e)
-            true
-        }
-    }
+    override fun canUseFullScreenIntent(context: Context): Boolean =
+        // 实现只此一份，响铃服务也调同一个顶层函数，避免两处判断出现分歧
+        com.tyfayw.bvclockalarm.permission.isFullScreenIntentAllowed(context)
 
     override fun allGranted(context: Context): Boolean {
         // 电池优化与全屏通知只影响体验、不影响「能不能响」，因此不参与门禁，
@@ -138,14 +122,6 @@ class PermissionCheckerImpl : PermissionChecker {
             appDetailsIntent(context),
             Intent(Settings.ACTION_SETTINGS),
         )
-    }
-
-    override fun launchNotificationPermission(
-        launcher: ManagedActivityResultLauncher<String, Boolean>,
-    ) {
-        // 系统授权框只能由 Activity 的 launcher 发起；Android 13 以下该权限默认已授予，
-        // 这里调用也只会立刻回调 granted = true，因此不需要版本分支。
-        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     // ---------------- 内部工具 ----------------

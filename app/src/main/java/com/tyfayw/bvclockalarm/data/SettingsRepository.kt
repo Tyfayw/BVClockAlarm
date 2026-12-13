@@ -34,10 +34,4 @@ interface SettingsRepository {
 
     /** 写入「上次检查时权限是否齐全」。 */
     suspend fun setLastKnownAllGranted(granted: Boolean)
-
-    /** 是否已完成首次引导（用于区分「首次启动」与「撤销后重弹」）。 */
-    suspend fun isFirstLaunchDone(): Boolean
-
-    /** 标记首次引导已完成。 */
-    suspend fun setFirstLaunchDone(done: Boolean)
 }

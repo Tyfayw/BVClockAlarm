@@ -3,7 +3,6 @@
 package com.tyfayw.bvclockalarm.alarm
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.os.Build
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
@@ -102,14 +101,3 @@ class VibrateHelper(context: Context) {
         val VIBRATION_PATTERN = longArrayOf(0L, 800L, 600L, 800L, 600L)
     }
 }
-
-/**
- * 振动使用的音频属性。
- *
- * 用 USAGE_ALARM 而不是 USAGE_NOTIFICATION：勿扰模式允许「闹钟」类别的振动穿透，
- * 用通知类别会被静音，导致闹钟只响不震。
- */
-private val ALARM_VIBRATION_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
-    .setUsage(AudioAttributes.USAGE_ALARM)
-    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-    .build()

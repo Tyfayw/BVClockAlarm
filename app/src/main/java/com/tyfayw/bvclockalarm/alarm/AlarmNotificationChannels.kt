@@ -8,7 +8,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationManagerCompat
 import com.tyfayw.bvclockalarm.R
 
 /**
@@ -75,27 +74,6 @@ object AlarmNotificationChannels {
         } catch (e: Exception) {
             Log.e(TAG, "创建通知渠道失败", e)
         }
-    }
-
-    /** 响铃渠道是否仍然存在（用户可在系统设置里删除渠道）。 */
-    fun ringChannelExists(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return false
-        return try {
-            manager.getNotificationChannel(RING_CHANNEL_ID) != null
-        } catch (e: Exception) {
-            Log.w(TAG, "读取响铃渠道失败", e)
-            false
-        }
-    }
-
-    /** 用户是否整体关闭了本 App 的通知。 */
-    fun notificationsEnabled(context: Context): Boolean = try {
-        NotificationManagerCompat.from(context).areNotificationsEnabled()
-    } catch (e: Exception) {
-        Log.w(TAG, "读取通知开关失败，按已开启处理", e)
-        true
     }
 
     /**

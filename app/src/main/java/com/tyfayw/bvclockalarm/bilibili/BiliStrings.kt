@@ -21,11 +21,25 @@ internal object BiliAppContext {
     @Volatile
     private var appContext: Context? = null
 
+    /**
+     * 兜底文案在安装时就从 strings.xml 取好缓存下来。
+     *
+     * 为什么不把它写成 Kotlin 常量：本工程要求所有用户可见文案集中在 strings.xml，
+     * 而兜底文案在没有 Context 时也要能取到值，只能提前读进内存。
+     */
+    @Volatile
+    private var fallbackMessage: String = ""
+
     fun install(context: Context) {
-        appContext = context.applicationContext
+        val application = context.applicationContext
+        appContext = application
+        fallbackMessage = application.getString(R.string.error_no_network)
     }
 
     fun current(): Context? = appContext
+
+    /** 未注入 Context 时唯一的可用文案来源；注入前调用会得到空串。 */
+    fun fallbackMessage(): String = fallbackMessage
 }
 
 /**
@@ -39,8 +53,10 @@ internal object BiliMessages {
     /**
      * 兜底文案：仅当 Context 完全没有被注入（正常链路不会发生）时使用，
      * 目的是保证 ApiResult.Error 的 userMessage 永不为空串。
+     * 文案本身来自 strings.xml，在 [BiliAppContext.install] 时读入内存。
      */
-    private const val NO_CONTEXT_FALLBACK = "网络请求失败，请稍后重试"
+    private fun noContextFallback(): String =
+        BiliAppContext.fallbackMessage().ifBlank { "-" }
 
     /**
      * 实测得到的「视频不可用」业务码集合（2024 年实测）：
@@ -51,7 +67,7 @@ internal object BiliMessages {
     private val VIDEO_GONE_CODES = setOf(62002, 62004, 62012)
 
     private fun text(resId: Int, vararg args: Any): String =
-        BiliAppContext.current()?.getString(resId, *args) ?: NO_CONTEXT_FALLBACK
+        BiliAppContext.current()?.getString(resId, *args) ?: noContextFallback()
 
     fun noNetwork(): String = text(R.string.error_no_network)
 
@@ -94,7 +110,7 @@ internal object BiliMessages {
             // 极端兜底：宁可给出接口自带 message，也不要让 userMessage 变成空串
             return ApiResult.Error(
                 code = BilibiliConfig.errorCodeOf(code),
-                userMessage = fallbackMessage?.takeIf { it.isNotBlank() } ?: NO_CONTEXT_FALLBACK,
+                userMessage = fallbackMessage?.takeIf { it.isNotBlank() } ?: noContextFallback(),
             )
         }
         // 语义上一旦走到这里必然是失败，用 requireNotNull 之外的显式分支表达更直观

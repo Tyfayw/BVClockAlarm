@@ -32,8 +32,9 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action
         // 只认自己发出的 ACTION_RING。manifest 里本 receiver 是 exported=false，
-        // 这里再做一次白名单校验，避免将来被同进程的其他广播误触发。
-        if (action != null && action != AlarmIntentArgs.ACTION_RING) {
+        // 这里再做一次白名单校验，避免将来被同进程的其他广播误触发；
+        // action 为 null 的意图同样拒绝，否则白名单形同虚设。
+        if (action != AlarmIntentArgs.ACTION_RING) {
             Log.w(TAG, "忽略非响铃 action=$action")
             return
         }

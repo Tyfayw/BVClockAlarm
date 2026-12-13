@@ -3,7 +3,6 @@
 package com.tyfayw.bvclockalarm.permission
 
 import android.content.Context
-import androidx.activity.compose.ManagedActivityResultLauncher
 
 /**
  * 系统权限状态的实时检测与申请入口。
@@ -39,12 +38,4 @@ interface PermissionChecker {
 
     /** 跳转系统「全屏通知」页（Android 14+）。 */
     fun openFullScreenIntentSettings(context: Context)
-
-    /**
-     * 逐个申请运行时权限（仅通知），由 Activity 的 launcher 执行。
-     * 说明页只做告知，真正系统弹窗在使用点触发。
-     */
-    fun launchNotificationPermission(
-        launcher: ManagedActivityResultLauncher<String, Boolean>,
-    )
 }

@@ -4,11 +4,6 @@ package com.tyfayw.bvclockalarm.alarm
 
 import android.content.Context
 import android.media.AudioManager
-import android.media.MediaPlayer
-import android.media.Ringtone
-import android.media.RingtoneManager
-import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -29,12 +24,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import android.media.AudioAttributes as PlatformAudioAttributes
 
 /**
  * 响铃音频播放器：B 站音频用 ExoPlayer，全部音源失败时降级系统铃声。
  *
- * 三条硬性行为，任何一条坏掉都会变成线上事故：
+ * 四条硬性行为，任何一条坏掉都会变成线上事故：
  *
  * 1. **永不静默失败**。主直链 + backupUrls 逐个尝试，全部失败立刻回调调用方切系统铃声。
  *    闹钟「响不了」比「响得不体面」严重得多。
@@ -42,6 +36,10 @@ import android.media.AudioAttributes as PlatformAudioAttributes
  *    会留下一个 0 音量的播放器在后台空转，表现为「闹钟在响但没声音」。
  * 3. **系统铃声走 STREAM_ALARM**。走闹钟音量而非媒体音量，用户把媒体音量调 0
  *    也依然能被叫醒；渐强需要临时改系统音量，因此 stop() 里必须还原。
+ * 4. **换源要防止重入**。播放失败回调在播放器线程上，直接在里面 release 会自锁。
+ *
+ * 系统铃声的具体播放/兜底逻辑拆在 [FallbackRingtonePlayer] 里；
+ * 本类只负责网络流、换源、渐强音量这三件事。
  */
 class AlarmAudioPlayer(private val context: Context) {
 
@@ -50,17 +48,10 @@ class AlarmAudioPlayer(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var exoPlayer: ExoPlayer? = null
-    private var fallbackRingtone: Ringtone? = null
-
-    /**
-     * API 26/27 的降级铃声载体。
-     *
-     * `Ringtone.setLooping` 是 API 28 才有的，minSdk 26 上用它只能响一遍
-     * （系统闹铃大多 20~40 秒），响完就只剩振动 —— 而降级路径往往必定走到
-     * （直链带 Referer 校验，缺头就 403）。所以低版本改用 MediaPlayer + isLooping。
-     */
-    private var fallbackLoopPlayer: MediaPlayer? = null
     private var rampJob: Job? = null
+
+    /** 系统铃声降级播放器；渐强回调复用本类的 [startRingtoneRamp]。 */
+    private val fallbackPlayer = FallbackRingtonePlayer(appContext) { startRingtoneRamp() }
 
     /** 播放 B 站直链时必须带的 Referer，缺了 CDN 会返回 403。 */
     private var currentReferer: String? = null
@@ -102,89 +93,10 @@ class AlarmAudioPlayer(private val context: Context) {
      */
     fun playFallbackRingtone(ramp: Boolean): Boolean {
         stop()
+        // 走到降级说明网络链路已判死刑，别再让后续错误回调二次拉起
         notifiedFailure = true
-        val uri = resolveDefaultRingtoneUri()
-        if (uri == null) {
-            Log.e(TAG, "设备没有可用的默认铃声，只能保留振动")
-            return false
-        }
-        // API 28 起 Ringtone 自带 setLooping；低版本它只响一遍，必须换 MediaPlayer
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            if (startLoopingMediaPlayer(uri, ramp)) return true
-            Log.w(TAG, "MediaPlayer 起播失败，退回 Ringtone 单次播放")
-        }
-        return startRingtone(uri, ramp)
-    }
-
-    /** 用 Ringtone 播放（API 28+ 可循环）。 */
-    private fun startRingtone(uri: Uri, ramp: Boolean): Boolean {
-        val ringtone = try {
-            RingtoneManager.getRingtone(appContext, uri)
-        } catch (e: Exception) {
-            Log.e(TAG, "获取系统铃声失败", e)
-            null
-        }
-        if (ringtone == null) {
-            Log.e(TAG, "设备没有可用的默认铃声，只能保留振动")
-            return false
-        }
-        return try {
-            // 注意：这里是 android.media.AudioAttributes，与 ExoPlayer 的 media3 版本不是同一个类
-            ringtone.audioAttributes = PLATFORM_ALARM_ATTRIBUTES
-            // setLooping 是 API 28 才有；低版本依赖 STREAM_ALARM 的默认行为
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ringtone.isLooping = true
-            }
-            if (ramp) startRingtoneRamp()
-            ringtone.play()
-            fallbackRingtone = ringtone
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "播放系统铃声失败", e)
-            false
-        }
-    }
-
-    /**
-     * API 26/27 的循环铃声兜底：MediaPlayer 用 STREAM_ALARM 通道并无限循环。
-     *
-     * 不用 `Ringtone` 是因为 setLooping 在 P 才加入，低版本只会响一遍。
-     */
-    private fun startLoopingMediaPlayer(uri: Uri, ramp: Boolean): Boolean {
-        val player = try {
-            MediaPlayer().apply {
-                setAudioAttributes(PLATFORM_ALARM_ATTRIBUTES)
-                setDataSource(appContext, uri)
-                isLooping = true
-                prepare()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "准备循环铃声失败", e)
-            return false
-        }
-        return try {
-            if (ramp) startRingtoneRamp()
-            player.start()
-            fallbackLoopPlayer = player
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "播放循环铃声失败", e)
-            try {
-                player.release()
-            } catch (releaseError: Exception) {
-                Log.w(TAG, "释放循环铃声失败", releaseError)
-            }
-            false
-        }
-    }
-
-    /** 取系统默认闹铃 URI；取不到再退到通知音，两者都没有才返回 null。 */
-    private fun resolveDefaultRingtoneUri(): Uri? = try {
-        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-    } catch (e: Exception) {
-        Log.e(TAG, "读取系统铃声 URI 失败", e)
-        null
+        volumeRamp = ramp
+        return fallbackPlayer.play(ramp)
     }
 
     /** 释放全部资源并还原被渐强改过的系统音量。可重复调用。 */
@@ -201,48 +113,12 @@ class AlarmAudioPlayer(private val context: Context) {
 
         releaseExoPlayer()
 
-        stopRingtone()
+        fallbackPlayer.stop()
 
         restoreAlarmVolume()
     }
 
-    /**
-     * 停止系统铃声。
-     *
-     * 单独抽成方法而不是写在 stop() 的 `?.let {}` 里：lambda 的返回值会被当作表达式，
-     * 末尾的 `if (x) y()` 没有 else 分支就编译不过（'if' must have both branches）。
-     * 放进返回 Unit 的普通函数里就没有这个约束。
-     */
-    private fun stopRingtone() {
-        stopLoopPlayer()
-        val ringtone = fallbackRingtone
-        fallbackRingtone = null
-        if (ringtone == null) return
-        try {
-            if (ringtone.isPlaying) ringtone.stop()
-        } catch (e: Exception) {
-            Log.w(TAG, "停止系统铃声异常", e)
-        }
-    }
-
-    /** 释放 API 26/27 的循环铃声播放器。 */
-    private fun stopLoopPlayer() {
-        val player = fallbackLoopPlayer
-        fallbackLoopPlayer = null
-        if (player == null) return
-        try {
-            if (player.isPlaying) player.stop()
-        } catch (e: Exception) {
-            Log.w(TAG, "停止循环铃声异常", e)
-        }
-        try {
-            player.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "释放循环铃声异常", e)
-        }
-    }
-
-    // ————————————————— 内部实现 —————————————————
+    // ————————————————— 网络音源 —————————————————
 
     /**
      * 构造带 B 站请求头的数据源工厂。
@@ -329,6 +205,8 @@ class AlarmAudioPlayer(private val context: Context) {
         exoPlayer = null
     }
 
+    // ————————————————— 音量渐强 —————————————————
+
     private fun startExoRamp(player: ExoPlayer) {
         rampJob = scope.launch {
             repeat(RAMP_STEPS) { step ->
@@ -364,6 +242,12 @@ class AlarmAudioPlayer(private val context: Context) {
             return
         }
         savedAlarmVolume = original
+        // 渐强从 0 起步：先把音量压到 0，第一声不会是满音量
+        try {
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "系统铃声渐强起步失败，按原音量播放", e)
+        }
         rampJob = scope.launch {
             repeat(RAMP_STEPS) { step ->
                 val target = (maxVolume * (step + 1).toFloat() / RAMP_STEPS).toInt()
@@ -405,12 +289,6 @@ class AlarmAudioPlayer(private val context: Context) {
         val MEDIA_ALARM_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_ALARM)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-
-        /** Ringtone 用的平台音频属性（与上面的 media3 类同名但不同类）。 */
-        val PLATFORM_ALARM_ATTRIBUTES: PlatformAudioAttributes = PlatformAudioAttributes.Builder()
-            .setUsage(PlatformAudioAttributes.USAGE_ALARM)
-            .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
     }
 }

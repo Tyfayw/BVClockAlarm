@@ -63,11 +63,6 @@ class SettingsRepositoryImpl(
         // DataStore 会在写入后重发同一份快照，去掉重复值以免门禁界面被反复重组。
         .distinctUntilChanged()
 
-    /** 首次引导与同意状态分开存：撤销权限后需要重新同意，但不应重新播放引导。 */
-    private val firstLaunchDone: Flow<Boolean> = preferences
-        .map { it[KEY_FIRST_LAUNCH_DONE] ?: false }
-        .distinctUntilChanged()
-
     override suspend fun isPermissionAccepted(): Boolean = permissionAccepted.first()
 
     /**
@@ -82,8 +77,6 @@ class SettingsRepositoryImpl(
             }
         }
     }
-
-    override suspend fun isFirstLaunchDone(): Boolean = firstLaunchDone.first()
 
     /**
      * 上次检查时权限是否齐全。
@@ -106,20 +99,10 @@ class SettingsRepositoryImpl(
             }
         }
     }
-    /** 同 [setPermissionAccepted]，忽略 `edit` 回传的快照。 */
-    override suspend fun setFirstLaunchDone(done: Boolean) {
-        withContext(Dispatchers.IO) {
-            appContext.dataStore.edit { prefs ->
-                prefs[KEY_FIRST_LAUNCH_DONE] = done
-            }
-        }
-    }
 
     companion object {
         /** 键名一旦发布即为持久化格式的一部分，改名等于丢弃老用户的已有状态。 */
         private val KEY_PERMISSION_ACCEPTED = booleanPreferencesKey("permission_accepted")
-
-        private val KEY_FIRST_LAUNCH_DONE = booleanPreferencesKey("first_launch_done")
 
         /** 「上次检查时权限齐全」；只用于识别「从有到无」的撤销动作。 */
         private val KEY_LAST_KNOWN_ALL_GRANTED = booleanPreferencesKey("last_known_all_granted")
